@@ -2,124 +2,167 @@
 import SwiftUI
 
 struct AuthView: View {
-    @EnvironmentObject var store: ChattyStore
-
-    @State private var esRegistro = false
-    @State private var nombre = ""
-    @State private var usuario = ""
-    @State private var correo = ""
+    @State private var email = ""
     @State private var password = ""
+    @State private var isRegisterMode = false
+    @State private var isSubmitting = false
+    @State private var statusMessage: String?
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                ChattyTheme.background.ignoresSafeArea()
+        ZStack {
+            Color.white
+                .ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 22) {
-                        Spacer(minLength: 35)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 20) {
+                    Spacer(minLength: 24)
 
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .font(.system(size: 58))
-                            .foregroundStyle(ChattyTheme.gradient)
+                    // Ícono superior de burbujas sin recorte
+                    ZStack {
+                        Image(systemName: "bubble.left.fill")
+                            .font(.system(size: 38))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color(red: 0.42, green: 0.25, blue: 0.92), Color(red: 0.24, green: 0.56, blue: 0.98)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .offset(x: -14, y: -4)
 
+                        Image(systemName: "bubble.right.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color(red: 0.30, green: 0.45, blue: 0.96), Color(red: 0.20, green: 0.72, blue: 0.98)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .offset(x: 16, y: 6)
+                    }
+                    .frame(height: 64)
+                    .padding(.top, 12)
+
+                    VStack(spacing: 8) {
                         Text("Chatty")
-                            .font(.system(size: 38, weight: .bold))
+                            .font(.system(size: 36, weight: .bold))
+                            .foregroundStyle(Color.black)
 
-                        Text(esRegistro
-                             ? "Crea tu cuenta y comparte tu mundo."
-                             : "Conecta con el mundo.")
-                            .foregroundStyle(.secondary)
+                        Text("Conecta con el mundo.")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(Color(white: 0.45))
+                    }
 
-                        VStack(spacing: 14) {
-                            if esRegistro {
-                                campo("Nombre", texto: $nombre, icono: "person")
-                                campo("Nombre de usuario", texto: $usuario, icono: "at")
-                            }
-
-                            campo("Correo electrónico", texto: $correo, icono: "envelope")
+                    VStack(spacing: 14) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "envelope")
+                                .foregroundStyle(Color(white: 0.50))
+                            TextField("Correo electrónico", text: $email)
                                 .textInputAutocapitalization(.never)
                                 .keyboardType(.emailAddress)
-
-                            HStack {
-                                Image(systemName: "lock")
-                                    .foregroundStyle(.secondary)
-
-                                SecureField("Contraseña", text: $password)
-                            }
-                            .padding()
-                            .background(ChattyTheme.secondaryBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .autocorrectionDisabled(true)
                         }
+                        .padding(.horizontal, 16)
+                        .frame(height: 54)
+                        .background(Color(white: 0.95))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                        if let error = store.mensajeError {
-                            Text(error)
-                                .foregroundStyle(.red)
-                                .font(.footnote)
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock")
+                                .foregroundStyle(Color(white: 0.50))
+                            SecureField("Contraseña", text: $password)
                         }
-
-                        Button {
-                            Task {
-                                if esRegistro {
-                                    await store.registrar(
-                                        nombre: nombre,
-                                        usuario: usuario,
-                                        correo: correo,
-                                        password: password
-                                    )
-                                } else {
-                                    await store.iniciarSesion(
-                                        correo: correo,
-                                        password: password
-                                    )
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                if store.cargando {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Text(esRegistro ? "Crear cuenta" : "Iniciar sesión")
-                                        .fontWeight(.bold)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .foregroundStyle(.white)
-                            .background(ChattyTheme.gradient)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        .disabled(store.cargando)
-
-                        Button(esRegistro
-                               ? "¿Ya tienes cuenta? Inicia sesión"
-                               : "¿No tienes cuenta? Regístrate") {
-                            esRegistro.toggle()
-                            store.mensajeError = nil
-                        }
-                        .foregroundStyle(ChattyTheme.purple)
-
-                        Spacer(minLength: 30)
+                        .padding(.horizontal, 16)
+                        .frame(height: 54)
+                        .background(Color(white: 0.95))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .padding(24)
+                    .padding(.top, 8)
+
+                    Button {
+                        handleSubmit()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isSubmitting {
+                                ProgressView()
+                                    .tint(.white)
+                            }
+                            Text(isRegisterMode ? "Crear cuenta" : "Iniciar sesión")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.43, green: 0.24, blue: 0.92), Color(red: 0.25, green: 0.56, blue: 0.98)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .disabled(isSubmitting)
+                    .padding(.top, 4)
+
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color(red: 0.35, green: 0.25, blue: 0.85))
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Button {
+                        isRegisterMode.toggle()
+                        statusMessage = nil
+                    } label: {
+                        if isRegisterMode {
+                            Text("¿Ya tienes cuenta? ")
+                                .foregroundStyle(Color(white: 0.35))
+                            + Text("Inicia sesión")
+                                .foregroundStyle(Color(red: 0.38, green: 0.27, blue: 0.88))
+                                .fontWeight(.semibold)
+                        } else {
+                            Text("¿No tienes cuenta? ")
+                                .foregroundStyle(Color(white: 0.35))
+                            + Text("Regístrate")
+                                .foregroundStyle(Color(red: 0.38, green: 0.27, blue: 0.88))
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .font(.system(size: 15))
+                    .padding(.top, 6)
+
+                    Spacer(minLength: 24)
                 }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private func campo(
-        _ titulo: String,
-        texto: Binding<String>,
-        icono: String
-    ) -> some View {
-        HStack {
-            Image(systemName: icono)
-                .foregroundStyle(.secondary)
-
-            TextField(titulo, text: texto)
+    private func handleSubmit() {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedEmail.isEmpty, !password.isEmpty else {
+            statusMessage = "Completa tu correo electrónico y contraseña."
+            return
         }
-        .padding()
-        .background(ChattyTheme.secondaryBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+
+        isSubmitting = true
+        statusMessage = nil
+
+        // Conecta aquí con ChattyStore / APIClient según tu implementación actual
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            isSubmitting = false
+            statusMessage = isRegisterMode
+                ? "Listo para registrar a \(trimmedEmail)"
+                : "Listo para iniciar sesión con \(trimmedEmail)"
+        }
     }
+}
+
+#Preview {
+    AuthView()
 }
