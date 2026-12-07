@@ -1,4 +1,5 @@
 
+
 import Foundation
 import SwiftUI
 import Combine
@@ -10,6 +11,10 @@ final class ChattyStore: ObservableObject {
     @Published var cargando = false
     @Published var mensajeError: String?
     @Published var tema = "Sistema"
+
+    @Published var cuentaPrivada = false
+    @Published var solicitudesSeguimiento: [SolicitudSeguimiento] = []
+    @Published var cargandoPrivacidad = false
 
     private let tokenKey = "chatty_token"
     private let themeKey = "chatty_theme"
@@ -39,6 +44,8 @@ final class ChattyStore: ObservableObject {
         UserDefaults.standard.set(nuevoTema, forKey: themeKey)
     }
 
+    // MARK: - Inicio de sesión
+
     func iniciarSesion(correo: String, password: String) async {
         cargando = true
         mensajeError = nil
@@ -52,11 +59,15 @@ final class ChattyStore: ObservableObject {
 
             UserDefaults.standard.set(respuesta.token, forKey: tokenKey)
             usuario = respuesta.user
+
             await cargarPublicaciones()
+            await cargarConfiguracionPrivacidad()
         } catch {
             mensajeError = error.localizedDescription
         }
     }
+
+    // MARK: - Registro
 
     func registrar(
         nombre: String,
@@ -78,17 +89,23 @@ final class ChattyStore: ObservableObject {
 
             UserDefaults.standard.set(respuesta.token, forKey: tokenKey)
             self.usuario = respuesta.user
+
             await cargarPublicaciones()
+            await cargarConfiguracionPrivacidad()
         } catch {
             mensajeError = error.localizedDescription
         }
     }
 
+    // MARK: - Publicaciones
+
     func cargarPublicaciones() async {
         guard let token else { return }
 
         do {
-            let respuesta = try await APIClient.shared.publicaciones(token: token)
+            let respuesta = try await APIClient.shared.publicaciones(
+                token: token
+            )
             publicaciones = respuesta.posts
         } catch {
             mensajeError = error.localizedDescription
@@ -109,9 +126,109 @@ final class ChattyStore: ObservableObject {
         }
     }
 
+    // MARK: - Privacidad de cuenta
+
+    func cargarConfiguracionPrivacidad() async {
+        guard let token,
+              let nombreUsuario = usuario?.usuario else {
+            return
+        }
+
+        cargandoPrivacidad = true
+        defer { cargandoPrivacidad = false }
+
+        do {
+            let respuesta = try await APIClient.shared.obtenerPrivacidad(
+                usuario: nombreUsuario,
+                token: token
+            )
+
+            cuentaPrivada = respuesta.user.is_private
+        } catch {
+            mensajeError = error.localizedDescription
+        }
+    }
+
+    func cambiarPrivacidad(_ privada: Bool) async {
+        guard let token else { return }
+
+        let valorAnterior = cuentaPrivada
+        cuentaPrivada = privada
+        cargandoPrivacidad = true
+        mensajeError = nil
+        defer { cargandoPrivacidad = false }
+
+        do {
+            let respuesta = try await APIClient.shared.cambiarPrivacidad(
+                privada: privada,
+                token: token
+            )
+
+            cuentaPrivada = respuesta.user.is_private
+        } catch {
+            cuentaPrivada = valorAnterior
+            mensajeError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Solicitudes de seguimiento
+
+    func cargarSolicitudesSeguimiento() async {
+        guard let token else { return }
+
+        do {
+            let respuesta = try await APIClient.shared.solicitudesSeguimiento(
+                token: token
+            )
+
+            solicitudesSeguimiento = respuesta.requests
+        } catch {
+            mensajeError = error.localizedDescription
+        }
+    }
+
+    func aceptarSolicitud(_ solicitud: SolicitudSeguimiento) async {
+        guard let token else { return }
+
+        do {
+            _ = try await APIClient.shared.aceptarSolicitud(
+                id: solicitud.id,
+                token: token
+            )
+
+            solicitudesSeguimiento.removeAll {
+                $0.id == solicitud.id
+            }
+        } catch {
+            mensajeError = error.localizedDescription
+        }
+    }
+
+    func rechazarSolicitud(_ solicitud: SolicitudSeguimiento) async {
+        guard let token else { return }
+
+        do {
+            _ = try await APIClient.shared.rechazarSolicitud(
+                id: solicitud.id,
+                token: token
+            )
+
+            solicitudesSeguimiento.removeAll {
+                $0.id == solicitud.id
+            }
+        } catch {
+            mensajeError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Cerrar sesión
+
     func cerrarSesion() {
         UserDefaults.standard.removeObject(forKey: tokenKey)
         usuario = nil
         publicaciones = []
+        cuentaPrivada = false
+        solicitudesSeguimiento = []
+        mensajeError = nil
     }
 }
