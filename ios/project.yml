@@ -1,0 +1,33 @@
+
+name: Chatty
+
+options:
+  bundleIdPrefix: com.chatty
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    PRODUCT_BUNDLE_IDENTIFIER: com.chatty.app
+    INFOPLIST_KEY_CFBundleDisplayName: Chatty
+    INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
+    GENERATE_INFOPLIST_FILE: YES
+
+targets:
+  Chatty:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Chatty
+    settings:
+      base:
+        PRODUCT_NAME: Chatty
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Chatty necesita acceso a tus fotos para compartir publicaciones."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Chatty necesita acceso a tu cámara para crear contenido."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Chatty necesita permiso para guardar contenido."
