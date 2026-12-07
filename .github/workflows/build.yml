@@ -1,0 +1,58 @@
+
+name: Build Chatty IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Seleccionar Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Generar proyecto Xcode
+        run: |
+          cd ios
+          xcodegen generate
+
+      - name: Compilar aplicación
+        run: |
+          cd ios
+          xcodebuild \
+            -project Chatty.xcodeproj \
+            -scheme Chatty \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar IPA sin firmar
+        run: |
+          mkdir -p Payload
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/Chatty.app"
+          test -d "$APP_PATH"
+          cp -R "$APP_PATH" Payload/Chatty.app
+          zip -r Chatty-unsigned.ipa Payload
+
+      - name: Guardar IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chatty-unsigned-IPA
+          path: Chatty-unsigned.ipa
+          retention-days: 7
