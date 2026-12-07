@@ -7,39 +7,29 @@ struct FeedView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    HStack {
-                        Text("Chatty")
-                            .font(.system(size: 30, weight: .bold))
+                VStack(spacing: 20) {
 
-                        Spacer()
+                    // HISTORIAS
+                    historiasSection
 
-                        Image(systemName: "heart")
-                            .font(.title2)
-
-                        Image(systemName: "paperplane")
-                            .font(.title2)
-                    }
-                    .padding(.horizontal)
-
-                    historias
-
-                    if store.publicaciones.isEmpty {
-                        ContentUnavailableView(
-                            "Todavía no hay publicaciones",
-                            systemImage: "photo.on.rectangle.angled",
-                            description: Text("Sé el primero en compartir algo.")
-                        )
-                        .padding(.top, 35)
-                    }
-
-                    ForEach(store.publicaciones) { post in
-                        tarjeta(post)
+                    // PUBLICACIONES
+                    publicacionesSection
+                }
+                .padding(.bottom, 24)
+            }
+            .background(ChattyTheme.background)
+            .navigationTitle("Chatty")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        // Acción para futuras notificaciones
+                    } label: {
+                        Image(systemName: "bell")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(.primary)
                     }
                 }
-                .padding(.vertical)
             }
-            .navigationBarHidden(true)
             .refreshable {
                 await store.cargarPublicaciones()
             }
@@ -49,100 +39,225 @@ struct FeedView: View {
         }
     }
 
-    private var historias: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
-                VStack {
-                    Circle()
-                        .fill(ChattyTheme.gradient)
-                        .frame(width: 64, height: 64)
-                        .overlay {
-                            Image(systemName: "plus")
-                                .font(.title2.bold())
-                                .foregroundStyle(.white)
+    // MARK: - HISTORIAS
+
+    private var historiasSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Historias")
+                .font(.headline)
+                .padding(.horizontal)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+
+                    VStack(spacing: 6) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Circle()
+                                .fill(ChattyTheme.gradient)
+                                .frame(width: 62, height: 62)
+                                .overlay {
+                                    Image(systemName: "person.fill")
+                                        .font(.system(size: 25))
+                                        .foregroundColor(.white)
+                                }
+
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 21))
+                                .foregroundColor(.blue)
+                                .background(Color.white.clipShape(Circle()))
                         }
 
-                    Text("Tu historia")
-                        .font(.caption)
-                }
-
-                ForEach(0..<8, id: \.self) { index in
-                    VStack {
-                        Circle()
-                            .stroke(
-                                ChattyTheme.gradient,
-                                lineWidth: 3
-                            )
-                            .frame(width: 68, height: 68)
-                            .overlay {
-                                Circle()
-                                    .fill(ChattyTheme.secondaryBackground)
-                                    .padding(4)
-                                    .overlay {
-                                        Image(systemName: "person.fill")
-                                            .foregroundStyle(.secondary)
-                                    }
-                            }
-
-                        Text("Usuario \(index + 1)")
+                        Text("Tu historia")
                             .font(.caption)
+                            .foregroundColor(.primary)
+                    }
+
+                    ForEach(0..<5, id: \.self) { index in
+                        VStack(spacing: 6) {
+                            Circle()
+                                .stroke(
+                                    ChattyTheme.gradient,
+                                    lineWidth: 3
+                                )
+                                .frame(width: 66, height: 66)
+                                .overlay {
+                                    Circle()
+                                        .fill(Color.gray.opacity(0.25))
+                                        .padding(5)
+                                        .overlay {
+                                            Image(systemName: "person.fill")
+                                                .font(.system(size: 24))
+                                                .foregroundColor(.secondary)
+                                        }
+                                }
+
+                            Text("Usuario \(index + 1)")
+                                .font(.caption)
+                                .foregroundColor(.primary)
+                        }
                     }
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
         }
+        .padding(.top, 12)
     }
 
-    private func tarjeta(_ post: Publicacion) -> some View {
+    // MARK: - PUBLICACIONES
+
+    private var publicacionesSection: some View {
+        VStack(spacing: 18) {
+            if store.cargandoPublicaciones {
+                ProgressView("Cargando publicaciones...")
+                    .padding(.vertical, 40)
+
+            } else if store.publicaciones.isEmpty {
+                estadoVacio
+
+            } else {
+                ForEach(store.publicaciones) { publicacion in
+                    tarjetaPublicacion(publicacion)
+                }
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    // MARK: - ESTADO VACÍO COMPATIBLE CON IOS 16
+
+    private var estadoVacio: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "photo.on.rectangle")
+                .font(.system(size: 42))
+                .foregroundColor(.secondary)
+
+            Text("No hay publicaciones")
+                .font(.headline)
+
+            Text("Cuando alguien publique, aparecerá aquí.")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 50)
+    }
+
+    // MARK: - TARJETA DE PUBLICACIÓN
+
+    private func tarjetaPublicacion(_ publicacion: Publicacion) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+
+            // Usuario
+            HStack(spacing: 10) {
                 Circle()
                     .fill(ChattyTheme.gradient)
                     .frame(width: 42, height: 42)
                     .overlay {
                         Image(systemName: "person.fill")
-                            .foregroundStyle(.white)
+                            .foregroundColor(.white)
                     }
 
-                VStack(alignment: .leading) {
-                    Text(post.autorNombre ?? "Usuario Chatty")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(publicacion.nombre)
+                        .font(.subheadline)
                         .fontWeight(.semibold)
 
-                    Text("@\(post.autorUsuario ?? "usuario")")
+                    Text("@\(publicacion.usuario)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
 
                 Spacer()
 
-                Image(systemName: "ellipsis")
+                Button {
+                    // Menú de publicación pendiente de implementar
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 20))
+                        .foregroundColor(.primary)
+                }
             }
-            .padding(.horizontal)
 
-            Text(post.texto)
-                .padding(.horizontal)
+            // Texto
+            if !publicacion.texto.isEmpty {
+                Text(publicacion.texto)
+                    .font(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
-            Rectangle()
-                .fill(ChattyTheme.secondaryBackground)
-                .frame(height: 220)
-                .overlay {
-                    Image(systemName: "photo")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+            // Imagen o contenido multimedia
+            if let urlString = publicacion.mediaURL,
+               let url = URL(string: urlString) {
+
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 300)
+                            .clipped()
+
+                    case .failure:
+                        imagenNoDisponible
+
+                    case .empty:
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 250)
+
+                    @unknown default:
+                        imagenNoDisponible
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            }
+
+            // Acciones
+            HStack(spacing: 25) {
+                Button {
+                    // Aquí conectaremos el sistema de likes
+                } label: {
+                    Label("Me gusta", systemImage: "heart")
+                        .foregroundColor(.primary)
                 }
 
-            HStack(spacing: 20) {
-                Label("Me gusta", systemImage: "heart")
-                Label("Comentar", systemImage: "bubble.right")
-                Label("Compartir", systemImage: "paperplane")
+                Button {
+                    // Aquí conectaremos los comentarios
+                } label: {
+                    Label("Comentar", systemImage: "bubble.right")
+                        .foregroundColor(.primary)
+                }
+
+                Button {
+                    // Compartir publicación
+                } label: {
+                    Label("Compartir", systemImage: "paperplane")
+                        .foregroundColor(.primary)
+                }
+
                 Spacer()
-                Image(systemName: "bookmark")
             }
-            .font(.subheadline)
-            .padding(.horizontal)
-            .padding(.bottom, 5)
+            .font(.caption)
+            .padding(.top, 4)
         }
-        .padding(.vertical, 12)
-        .background(ChattyTheme.secondaryBackground.opacity(0.45))
+        .padding(14)
+        .background(ChattyTheme.secondaryBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var imagenNoDisponible: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .fill(Color.gray.opacity(0.15))
+            .frame(maxWidth: .infinity)
+            .frame(height: 250)
+            .overlay {
+                Image(systemName: "photo")
+                    .font(.largeTitle)
+                    .foregroundColor(.secondary)
+            }
     }
 }
