@@ -47,17 +47,17 @@ struct AuthView: View {
                     VStack(spacing: 8) {
                         Text("Chatty")
                             .font(.system(size: 36, weight: .bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundColor(.black)
 
                         Text("Conecta con el mundo.")
                             .font(.system(size: 16, weight: .regular))
-                            .foregroundStyle(Color(white: 0.45))
+                            .foregroundColor(Color(white: 0.45))
                     }
 
                     VStack(spacing: 14) {
                         HStack(spacing: 12) {
                             Image(systemName: "envelope")
-                                .foregroundStyle(Color(white: 0.50))
+                                .foregroundColor(Color(white: 0.50))
                             TextField("Correo electrónico", text: $email)
                                 .textInputAutocapitalization(.never)
                                 .keyboardType(.emailAddress)
@@ -70,7 +70,7 @@ struct AuthView: View {
 
                         HStack(spacing: 12) {
                             Image(systemName: "lock")
-                                .foregroundStyle(Color(white: 0.50))
+                                .foregroundColor(Color(white: 0.50))
                             SecureField("Contraseña", text: $password)
                         }
                         .padding(.horizontal, 16)
@@ -90,7 +90,7 @@ struct AuthView: View {
                             }
                             Text(isRegisterMode ? "Crear cuenta" : "Iniciar sesión")
                                 .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundColor(.white)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 54)
@@ -109,7 +109,7 @@ struct AuthView: View {
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.system(size: 14))
-                            .foregroundStyle(Color(red: 0.35, green: 0.25, blue: 0.85))
+                            .foregroundColor(Color(red: 0.35, green: 0.25, blue: 0.85))
                             .multilineTextAlignment(.center)
                     }
 
@@ -119,15 +119,15 @@ struct AuthView: View {
                     } label: {
                         if isRegisterMode {
                             Text("¿Ya tienes cuenta? ")
-                                .foregroundStyle(Color(white: 0.35))
+                                .foregroundColor(Color(white: 0.35))
                             + Text("Inicia sesión")
-                                .foregroundStyle(Color(red: 0.38, green: 0.27, blue: 0.88))
+                                .foregroundColor(Color(red: 0.38, green: 0.27, blue: 0.88))
                                 .fontWeight(.semibold)
                         } else {
                             Text("¿No tienes cuenta? ")
-                                .foregroundStyle(Color(white: 0.35))
+                                .foregroundColor(Color(white: 0.35))
                             + Text("Regístrate")
-                                .foregroundStyle(Color(red: 0.38, green: 0.27, blue: 0.88))
+                                .foregroundColor(Color(red: 0.38, green: 0.27, blue: 0.88))
                                 .fontWeight(.semibold)
                         }
                     }
@@ -153,7 +153,6 @@ struct AuthView: View {
         isSubmitting = true
         statusMessage = nil
 
-        // Conecta aquí con ChattyStore / APIClient según tu implementación actual
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             isSubmitting = false
             statusMessage = isRegisterMode
@@ -163,6 +162,8 @@ struct AuthView: View {
     }
 }
 
-#Preview {
-    AuthView()
+struct AuthView_Previews: PreviewProvider {
+    static var previews: some View {
+        AuthView()
+    }
 }
