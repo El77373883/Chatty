@@ -10,13 +10,18 @@ const fs = require("fs");
 const authRoutes = require("./routes/auth");
 const postRoutes = require("./routes/posts");
 const mediaRoutes = require("./routes/media");
+const socialRoutes = require("./routes/social");
+const storiesRoutes = require("./routes/stories");
+const usersRoutes = require("./routes/users");
+const notificationsRoutes = require("./routes/notifications");
+const messagesRoutes = require("./routes/messages");
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  throw new Error("Configura JWT_SECRET con al menos 32 caracteres.");
+  throw new Error("JWT_SECRET debe tener al menos 32 caracteres.");
 }
 
 if (!process.env.DATABASE_URL) {
-  throw new Error("Falta configurar DATABASE_URL.");
+  throw new Error("Falta DATABASE_URL.");
 }
 
 const app = express();
@@ -38,15 +43,17 @@ app.use(cors({
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
-    app: "Chatty API"
-  });
+  res.json({ status: "ok", app: "Chatty API" });
 });
 
 app.use("/api/auth", authRoutes);
 app.use("/api/posts", postRoutes);
 app.use("/api/media", mediaRoutes);
+app.use("/api", socialRoutes);
+app.use("/api/stories", storiesRoutes);
+app.use("/api/users", usersRoutes);
+app.use("/api/notifications", notificationsRoutes);
+app.use("/api/messages", messagesRoutes);
 
 app.use("/uploads", express.static(uploadDir, {
   dotfiles: "deny",
