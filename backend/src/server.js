@@ -16,6 +16,7 @@ const notificationsRoutes = require("./routes/notifications");
 const messagesRoutes = require("./routes/messages");
 const searchRoutes = require("./routes/search");
 const profileRoutes = require("./routes/profile");
+const tiendaRoutes = require("./routes/tienda");
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error("JWT_SECRET debe tener al menos 32 caracteres.");
@@ -59,6 +60,7 @@ app.use("/api/notifications", notificationsRoutes);
 app.use("/api/messages", messagesRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/shop", tiendaRoutes);
 
 app.use("/uploads", express.static(uploadDir, {
   dotfiles: "deny",
