@@ -1,5 +1,3 @@
-
-
 import SwiftUI
 import PhotosUI
 
@@ -58,20 +56,12 @@ struct FeedView: View {
                     }
                     .buttonStyle(.plain)
 
-                    historia(nombre: "Descubrir")
-                    historia(nombre: "Amigos")
-                    historia(nombre: "Tendencias")
-                    historia(nombre: "Chatty")
+                    HistoriasReales(recargar: seleccionHistoria == nil)
                 }
                 .padding(.horizontal)
             }
 
-            if seleccionHistoria != nil {
-                Text("Archivo elegido. Todavía falta programar la subida.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-            }
+            SubidaHistoria(seleccion: $seleccionHistoria)
         }
     }
 
