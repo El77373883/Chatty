@@ -7,6 +7,13 @@ private struct DatosPerfil: Decodable {
     let avatar_url: String?
     let cover_url: String?
     let bio: String?
+    let created_at: String?
+    let lives_in: String?
+    let hometown: String?
+    let moved_from: String?
+    let relationship: String?
+    let studies: String?
+    let works_at: String?
     let posts_count: String
     let followers_count: String
     let following_count: String
@@ -75,6 +82,8 @@ struct PerfilUsuario: View {
             Text(bio).multilineTextAlignment(.center)
         }
 
+        detalles(d)
+
         if !esPropio {
             Button {
                 Task { await seguir(d) }
@@ -111,6 +120,52 @@ struct PerfilUsuario: View {
                 .padding()
                 .background(Color(uiColor: .secondarySystemBackground))
             }
+        }
+    }
+
+    private func desde(_ iso: String?) -> String? {
+        guard let iso else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let g = ISO8601DateFormatter()
+        guard let fecha = f.date(from: iso) ?? g.date(from: iso) else { return nil }
+        let s = DateFormatter()
+        s.locale = Locale(identifier: "es_MX")
+        s.dateFormat = "MMMM 'de' yyyy"
+        return s.string(from: fecha)
+    }
+
+    @ViewBuilder private func detalles(_ d: DatosPerfil) -> some View {
+        let crudas: [(String, String?)] = [
+            ("house.fill", d.lives_in.flatMap { $0.isEmpty ? nil : "Vive en \($0)" }),
+            ("mappin.and.ellipse", d.hometown.flatMap { $0.isEmpty ? nil : "De \($0)" }),
+            ("shippingbox.fill", d.moved_from.flatMap { $0.isEmpty ? nil : "Se mudó de \($0)" }),
+            ("heart.fill", d.relationship.flatMap { $0.isEmpty ? nil : $0 }),
+            ("graduationcap.fill", d.studies.flatMap { $0.isEmpty ? nil : "Estudia \($0)" }),
+            ("briefcase.fill", d.works_at.flatMap { $0.isEmpty ? nil : "Trabaja en \($0)" }),
+            ("calendar", desde(d.created_at).map { "Se unió a Chatty en \($0)" })
+        ]
+        let filas: [(String, String)] = crudas.compactMap { fila in
+            fila.1.map { (fila.0, $0) }
+        }
+
+        if !filas.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(filas.enumerated()), id: \.offset) { _, fila in
+                    Label {
+                        Text(fila.1)
+                    } icon: {
+                        Image(systemName: fila.0)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22)
+                    }
+                    .font(.subheadline)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal)
         }
     }
 
