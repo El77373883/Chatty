@@ -447,6 +447,13 @@ private struct AjustesPerfil: View {
                         .buttonStyle(.borderless)
                     }
                 }
+                Section("Personalización") {
+                    NavigationLink {
+                        TiendaPlacas().environmentObject(store)
+                    } label: {
+                        Label("Tienda de placas", systemImage: "sparkles.rectangle.stack.fill")
+                    }
+                }
                 Section("Apariencia") {
                     Picker("Tema", selection: Binding(
                         get: { store.tema },
