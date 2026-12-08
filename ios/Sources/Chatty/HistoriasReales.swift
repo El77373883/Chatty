@@ -24,9 +24,15 @@ struct HistoriasReales: View {
     @State private var abierta: Historia?
     @State private var error = ""
 
+    // Una sola entrada (un círculo) por usuario
+    private var porUsuario: [Historia] {
+        var vistos = Set<String>()
+        return historias.filter { vistos.insert($0.user_id).inserted }
+    }
+
     var body: some View {
         HStack(spacing: 16) {
-            ForEach(historias) { historia in
+            ForEach(porUsuario) { historia in
                 Button {
                     abierta = historia
                 } label: {
@@ -49,11 +55,11 @@ struct HistoriasReales: View {
             }
         }
         .task(id: recargar) { await cargar() }
-        .fullScreenCover(item: $abierta) { historia in
-            VisorHistoria(
-                historia: historia,
-                esMia: historia.user_id.lowercased() == store.usuario?.id.uuidString.lowercased(),
-                alEliminar: { historias.removeAll { $0.id == historia.id } }
+        .fullScreenCover(item: $abierta) { primera in
+            VisorGrupo(
+                historias: historias.filter { $0.user_id == primera.user_id }.reversed(),
+                esMia: primera.user_id.lowercased() == store.usuario?.id.uuidString.lowercased(),
+                alEliminar: { id in historias.removeAll { $0.id == id } }
             )
         }
     }
@@ -68,6 +74,47 @@ struct HistoriasReales: View {
             error = ""
         } catch {
             self.error = "No se cargaron las historias"
+        }
+    }
+}
+
+private struct VisorGrupo: View {
+    let historias: [Historia]
+    let esMia: Bool
+    let alEliminar: (String) -> Void
+    @State private var indice = 0
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        if historias.indices.contains(indice) {
+            let actual = historias[indice]
+            VStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    ForEach(historias.indices, id: \.self) { i in
+                        Capsule()
+                            .fill(i <= indice ? Color.purple : Color.gray.opacity(0.3))
+                            .frame(height: 3)
+                    }
+                }
+                .padding(.horizontal)
+
+                VisorHistoria(historia: actual, esMia: esMia, alEliminar: { alEliminar(actual.id) })
+                    .id(actual.id)
+
+                HStack {
+                    Button("Anterior") { indice -= 1 }
+                        .disabled(indice == 0)
+                    Spacer()
+                    Button(indice == historias.count - 1 ? "Terminar" : "Siguiente") {
+                        if indice == historias.count - 1 {
+                            cerrar()
+                        } else {
+                            indice += 1
+                        }
+                    }
+                }
+                .padding()
+            }
         }
     }
 }
@@ -99,24 +146,9 @@ private struct VisorHistoria: View {
                     }
                     if esMia {
                         Button {
-                            Task { await cambiarPrivacidad("todos") }
-                        } label: {
-                            Label("Privacidad: todos", systemImage: "globe")
-                        }
-                        Button {
-                            Task { await cambiarPrivacidad("amigos") }
-                        } label: {
-                            Label("Privacidad: mejores amigos", systemImage: "star")
-                        }
-                        Button {
                             verPersonas = true
                         } label: {
-                            Label("Elegir amigos u ocultar", systemImage: "person.2")
-                        }
-                        Button {
-                            Task { await cambiarPrivacidad("solo_yo") }
-                        } label: {
-                            Label("Privacidad: solo yo", systemImage: "lock")
+                            Label("Editar privacidad", systemImage: "lock")
                         }
                         Button(role: .destructive) {
                             confirmar = true
@@ -153,30 +185,11 @@ private struct VisorHistoria: View {
             }
         }
         .onDisappear { reproductor?.pause() }
-        .sheet(isPresented: $verPersonas) { PersonasHistoria() }
+        .sheet(isPresented: $verPersonas) { PrivacidadHistoria(id: historia.id) }
         .confirmationDialog("¿Eliminar esta historia?", isPresented: $confirmar, titleVisibility: .visible) {
             Button("Eliminar", role: .destructive) {
                 Task { await eliminar() }
             }
-        }
-    }
-
-    private func cambiarPrivacidad(_ valor: String) async {
-        guard let token = UserDefaults.standard.string(forKey: "chatty_token") else { return }
-        var peticion = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent("api/stories/\(historia.id)"))
-        peticion.httpMethod = "PATCH"
-        peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        do {
-            peticion.httpBody = try JSONSerialization.data(withJSONObject: ["audience": valor])
-            let (_, respuesta) = try await URLSession.shared.data(for: peticion)
-            guard (respuesta as? HTTPURLResponse)?.statusCode == 200 else {
-                aviso = "No se pudo cambiar la privacidad"
-                return
-            }
-            aviso = "Privacidad guardada"
-        } catch {
-            aviso = "No se pudo cambiar la privacidad"
         }
     }
 
