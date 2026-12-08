@@ -10,6 +10,7 @@ private struct DatosPerfil: Decodable {
     let created_at: String?
     let is_verified: Bool?
     let is_admin: Bool?
+    let plaque: String?
     let lives_in: String?
     let hometown: String?
     let moved_from: String?
