@@ -1,53 +1,14 @@
 import SwiftUI
 import ImageIO
 
-// Muestra fotos normales y GIF animados
-struct AvatarAnimado: View {
-    let url: URL?
-    var maxPixel: Int = 400
-    var icono: Bool = true
-    @State private var imagen: UIImage?
+// Decodifica fotos y GIF fuera del hilo principal
+private enum DecodificadorImagen {
+    static let memoria = NSCache<NSString, UIImage>()
 
-    var body: some View {
-        Group {
-            if let imagen {
-                VistaImagen(imagen: imagen)
-            } else {
-                if icono {
-                    Image(systemName: "person.circle.fill")
-                        .resizable()
-                        .foregroundStyle(.gray)
-                }
-            }
+    static func decodificar(_ datos: Data, maxPixel: Int) -> UIImage? {
+        guard let fuente = CGImageSourceCreateWithData(datos as CFData, nil) else {
+            return UIImage(data: datos)
         }
-        .task(id: url) {
-            guard let url else { imagen = nil; return }
-            let clave = "\(url.absoluteString)#\(maxPixel)" as NSString
-
-            // Si ya se mostró antes, aparece al instante
-            if let guardada = AvatarAnimado.memoria.object(forKey: clave) {
-                imagen = guardada
-                return
-            }
-            imagen = nil
-
-            guard let (datos, _) = try? await URLSession.shared.data(from: url) else { return }
-            let limite = maxPixel
-            // Decodificar fuera del hilo principal para no congelar la pantalla
-            let resultado = await Task.detached(priority: .userInitiated) {
-                AvatarAnimado.decodificar(datos, maxPixel: limite)
-            }.value
-            if let resultado {
-                AvatarAnimado.memoria.setObject(resultado, forKey: clave)
-                imagen = resultado
-            }
-        }
-    }
-
-    private static let memoria = NSCache<NSString, UIImage>()
-
-    private static func decodificar(_ datos: Data, maxPixel: Int) -> UIImage? {
-        guard let fuente = CGImageSourceCreateWithData(datos as CFData, nil) else { return nil }
         let total = CGImageSourceGetCount(fuente)
         guard total > 1 else { return UIImage(data: datos) }
 
@@ -61,14 +22,90 @@ struct AvatarAnimado: View {
 
         // Máximo 80 cuadros para no llenar la memoria
         for i in 0..<min(total, 80) {
-            guard let cg = CGImageSourceCreateThumbnailAtIndex(fuente, i, opciones) else { continue }
+            let cg = CGImageSourceCreateThumbnailAtIndex(fuente, i, opciones)
+                ?? CGImageSourceCreateImageAtIndex(fuente, i, nil)
+            guard let cg else { continue }
             let info = CGImageSourceCopyPropertiesAtIndex(fuente, i, nil) as? [CFString: Any]
             let datosGif = info?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let pausa = datosGif?[kCGImagePropertyGIFDelayTime] as? Double ?? 0.1
             duracion += max(pausa, 0.02)
             cuadros.append(UIImage(cgImage: cg))
         }
-        return UIImage.animatedImage(with: cuadros, duration: duracion)
+
+        if cuadros.count > 1,
+           let animada = UIImage.animatedImage(with: cuadros, duration: duracion) {
+            return animada
+        }
+        return cuadros.first ?? UIImage(data: datos)
+    }
+}
+
+// Muestra fotos normales y GIF animados.
+// Si algo falla, escribe el motivo en pantalla en vez de quedarse vacío.
+struct AvatarAnimado: View {
+    let url: URL?
+    var maxPixel: Int = 400
+    var icono: Bool = true
+    @State private var imagen: UIImage?
+    @State private var fallo = ""
+
+    var body: some View {
+        ZStack {
+            if let imagen {
+                VistaImagen(imagen: imagen)
+            } else if icono {
+                Image(systemName: "person.circle.fill")
+                    .resizable()
+                    .foregroundStyle(.gray)
+            }
+            if !fallo.isEmpty {
+                Text(fallo)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(8)
+            }
+        }
+        .task(id: url) { await cargar() }
+    }
+
+    private func cargar() async {
+        fallo = ""
+        guard let url else {
+            imagen = nil
+            return
+        }
+        let clave = "\(url.absoluteString)#\(maxPixel)" as NSString
+
+        // Si ya se mostró antes, aparece al instante
+        if let guardada = DecodificadorImagen.memoria.object(forKey: clave) {
+            imagen = guardada
+            return
+        }
+        imagen = nil
+
+        do {
+            let (datos, respuesta) = try await URLSession.shared.data(from: url)
+            let codigo = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
+            guard codigo == 200 else {
+                fallo = "Error \(codigo) al pedir la imagen"
+                return
+            }
+            let limite = maxPixel
+            let resultado = await Task.detached(priority: .userInitiated) {
+                DecodificadorImagen.decodificar(datos, maxPixel: limite)
+            }.value
+            guard let resultado else {
+                fallo = "No se pudo leer la imagen (\(datos.count) bytes)"
+                return
+            }
+            DecodificadorImagen.memoria.setObject(resultado, forKey: clave)
+            imagen = resultado
+        } catch {
+            if !Task.isCancelled {
+                fallo = "Sin conexión: \(error.localizedDescription)"
+            }
+        }
     }
 }
 
