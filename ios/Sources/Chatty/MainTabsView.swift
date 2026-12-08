@@ -1,4 +1,3 @@
-
 import SwiftUI
 
 struct MainTabsView: View {
@@ -19,9 +18,9 @@ struct MainTabsView: View {
                     Label("Crear", systemImage: "plus.square")
                 }
 
-            ClipsView()
+            BandejaMensajes()
                 .tabItem {
-                    Label("Clips", systemImage: "play.rectangle")
+                    Label("Mensajes", systemImage: "bubble.left.and.bubble.right.fill")
                 }
 
             ProfileView()
