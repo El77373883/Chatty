@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SubidaHistoria: View {
     @Binding var seleccion: PhotosPickerItem?
     @State private var mensaje = ""
+    @State private var borrador: Borrador?
 
     var body: some View {
         AnimacionSubida(mensaje: mensaje)
@@ -13,22 +14,52 @@ struct SubidaHistoria: View {
             .padding(.horizontal)
             .task(id: seleccion) {
                 guard let item = seleccion else { return }
-                mensaje = "Subiendo historia..."
-                do {
-                    try await subir(item)
-                    mensaje = "Historia publicada"
-                } catch {
-                    mensaje = "Error: \(error.localizedDescription)"
+                mensaje = ""
+                // Las fotos pasan primero por el editor
+                if !item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
+                   let datos = try? await item.loadTransferable(type: Data.self),
+                   let foto = UIImage(data: datos) {
+                    borrador = Borrador(foto: foto)
+                } else {
+                    await publicar(item, editada: nil)
                 }
-                seleccion = nil
+            }
+            .fullScreenCover(item: $borrador) { b in
+                EditorHistoria(
+                    foto: b.foto,
+                    cancelar: {
+                        borrador = nil
+                        seleccion = nil
+                    },
+                    compartir: { jpg in
+                        borrador = nil
+                        guard let item = seleccion else { return }
+                        Task { await publicar(item, editada: jpg) }
+                    }
+                )
             }
     }
 
-    private func subir(_ item: PhotosPickerItem) async throws {
+    private func publicar(_ item: PhotosPickerItem, editada: Data?) async {
+        mensaje = "Subiendo historia..."
+        do {
+            try await subir(item, editada: editada)
+            mensaje = "Historia publicada"
+        } catch {
+            mensaje = "Error: \(error.localizedDescription)"
+        }
+        seleccion = nil
+    }
+
+    private func subir(_ item: PhotosPickerItem, editada: Data?) async throws {
         guard let token = UserDefaults.standard.string(forKey: "chatty_token") else {
             throw fallo("Inicia sesión otra vez.")
         }
-        guard var datos = try await item.loadTransferable(type: Data.self) else {
+        var original = editada
+        if original == nil {
+            original = try await item.loadTransferable(type: Data.self)
+        }
+        guard var datos = original else {
             throw fallo("No se pudo leer el archivo.")
         }
 
