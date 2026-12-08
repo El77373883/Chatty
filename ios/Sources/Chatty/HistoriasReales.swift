@@ -134,6 +134,7 @@ private struct VisorHistoria: View {
     let mover: (Int) -> Void
     @State private var confirmar = false
     @State private var verPersonas = false
+    @State private var verVistas = false
     @State private var aviso = ""
     @Environment(\.dismiss) private var cerrar
     @State private var reproductor: AVPlayer?
@@ -164,7 +165,7 @@ private struct VisorHistoria: View {
             .ignoresSafeArea()
 
             if esVideo && reproductor == nil && aviso.isEmpty {
-                ProgressView("Cargando video...")
+                ProgressView()
                     .tint(.white)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -222,11 +223,26 @@ private struct VisorHistoria: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
         }
+        .overlay(alignment: .bottomLeading) {
+            if esMia {
+                Button { verVistas = true } label: {
+                    Image(systemName: "eye.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 44)
+                        .background(.black.opacity(0.45), in: Capsule())
+                }
+                .padding()
+                .accessibilityLabel("Quién vio mi historia")
+            }
+        }
+        .sheet(isPresented: $verVistas) { VistasHistoria(id: historia.id) }
+        .task { if !esMia { await registrarVista(historia.id) } }
         .task { await cargarVideo() }
         .onDisappear { reproductor?.pause() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { n in
             if let item = n.object as? AVPlayerItem, item === reproductor?.currentItem,
-               !verPersonas, !confirmar {
+               !verPersonas, !verVistas, !confirmar {
                 mover(1)
             }
         }
@@ -241,6 +257,14 @@ private struct VisorHistoria: View {
     // Descarga el video completo y lo reproduce desde el iPhone
     private func cargarVideo() async {
         guard esVideo, reproductor == nil, let url = historia.url else { return }
+        // Si ya se descargó antes, se reproduce al instante
+        let guardado = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ver-" + url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: guardado.path) {
+            reproductor = AVPlayer(url: guardado)
+            reproductor?.play()
+            return
+        }
         do {
             let (temporal, respuesta) = try await URLSession.shared.download(from: url)
             let codigo = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
