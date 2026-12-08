@@ -60,6 +60,7 @@ private struct EditarPerfil: View {
     @State private var foto: UIImage?
     @State private var gif: Data?
     @State private var itemPortada: PhotosPickerItem?
+    @State private var itemVideo: PhotosPickerItem?
     @State private var portada: UIImage?
     @State private var portadaActual: String?
     @State private var portadaDatos: Data?
@@ -74,11 +75,12 @@ private struct EditarPerfil: View {
         NavigationStack {
             Form {
                 Section("Foto de portada") {
-                    PhotosPicker(selection: $itemPortada, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            vistaPortada
-                            Label("Cambiar portada (foto, GIF o video)", systemImage: "photo")
-                        }
+                    vistaPortada
+                    PhotosPicker(selection: $itemPortada, matching: .images, preferredItemEncoding: .current) {
+                        Label("Portada: foto o GIF", systemImage: "photo")
+                    }
+                    PhotosPicker(selection: $itemVideo, matching: .videos, preferredItemEncoding: .current) {
+                        Label("Portada: video", systemImage: "video")
                     }
                 }
 
@@ -158,24 +160,37 @@ private struct EditarPerfil: View {
                     aviso = gif == nil ? "" : "GIF seleccionado"
                 }
             }
+            .task(id: itemVideo) {
+                guard let elegido = itemVideo,
+                      let datos = try? await elegido.loadTransferable(type: Data.self) else { return }
+                portada = nil
+                portadaDatos = datos
+                portadaTipo = "mp4"
+                aviso = "Portada: VIDEO elegido (\(String(format: "%.1f MB", Double(datos.count) / 1_000_000)))"
+            }
             .task(id: itemPortada) {
                 guard let elegido = itemPortada,
                       let datos = try? await elegido.loadTransferable(type: Data.self) else { return }
                 let esVideo = elegido.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                let dijoGif = elegido.supportedContentTypes.contains { $0.conforms(to: .gif) }
+                let mb = String(format: "%.1f MB", Double(datos.count) / 1_000_000)
                 if esVideo {
                     portada = nil
                     portadaDatos = datos
                     portadaTipo = "mp4"
-                    aviso = "Video de portada elegido"
+                    aviso = "Portada: VIDEO elegido (\(mb))"
                 } else if datos.starts(with: Array("GIF8".utf8)) {
                     portada = UIImage(data: datos)
                     portadaDatos = datos
                     portadaTipo = "gif"
-                    aviso = "GIF de portada elegido"
+                    aviso = "Portada: GIF elegido (\(mb)). Toca Guardar."
                 } else {
                     portada = UIImage(data: datos)
                     portadaDatos = nil
                     portadaTipo = "jpg"
+                    aviso = dijoGif
+                        ? "iOS convirtió tu GIF en foto fija (\(mb)). Intenta con otro GIF."
+                        : "Portada: FOTO fija elegida (\(mb))."
                 }
             }
         }
