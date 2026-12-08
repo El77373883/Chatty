@@ -163,6 +163,13 @@ private struct VisorHistoria: View {
             }
             .ignoresSafeArea()
 
+            if esVideo && reproductor == nil && aviso.isEmpty {
+                ProgressView("Cargando video...")
+                    .tint(.white)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
             // Tocar izquierda: anterior. Tocar derecha: siguiente
             HStack(spacing: 0) {
                 Color.clear.contentShape(Rectangle()).onTapGesture { mover(-1) }
@@ -215,12 +222,7 @@ private struct VisorHistoria: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
         }
-        .onAppear {
-            if esVideo, let url = historia.url {
-                reproductor = AVPlayer(url: url)
-                reproductor?.play()
-            }
-        }
+        .task { await cargarVideo() }
         .onDisappear { reproductor?.pause() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { n in
             if let item = n.object as? AVPlayerItem, item === reproductor?.currentItem,
@@ -232,6 +234,35 @@ private struct VisorHistoria: View {
         .confirmationDialog("¿Eliminar esta historia?", isPresented: $confirmar, titleVisibility: .visible) {
             Button("Eliminar", role: .destructive) {
                 Task { await eliminar() }
+            }
+        }
+    }
+
+    // Descarga el video completo y lo reproduce desde el iPhone
+    private func cargarVideo() async {
+        guard esVideo, reproductor == nil, let url = historia.url else { return }
+        do {
+            let (temporal, respuesta) = try await URLSession.shared.download(from: url)
+            let codigo = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
+            guard codigo == 200 else {
+                aviso = "El servidor respondió \(codigo) al pedir el video"
+                return
+            }
+            let local = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ver-" + url.lastPathComponent)
+            try? FileManager.default.removeItem(at: local)
+            try FileManager.default.moveItem(at: temporal, to: local)
+            guard try await AVURLAsset(url: local).load(.isPlayable) else {
+                aviso = "El iPhone no puede reproducir este archivo"
+                return
+            }
+            try Task.checkCancellation()
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            reproductor = AVPlayer(url: local)
+            reproductor?.play()
+        } catch {
+            if !Task.isCancelled {
+                aviso = "Error de video: \(error.localizedDescription)"
             }
         }
     }
