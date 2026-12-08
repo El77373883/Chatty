@@ -1,10 +1,12 @@
 import SwiftUI
 import AVKit
+import Photos
 
 struct Historia: Decodable, Identifiable {
     let id: String
     let media_url: String
     let username: String
+    let user_id: String
 
     var url: URL? {
         URL(string: media_url, relativeTo: AppConfig.apiBaseURL)?.absoluteURL
@@ -17,6 +19,7 @@ private struct RespuestaHistorias: Decodable {
 
 struct HistoriasReales: View {
     let recargar: Bool
+    @EnvironmentObject private var store: ChattyStore
     @State private var historias: [Historia] = []
     @State private var abierta: Historia?
     @State private var error = ""
@@ -46,7 +49,13 @@ struct HistoriasReales: View {
             }
         }
         .task(id: recargar) { await cargar() }
-        .fullScreenCover(item: $abierta) { VisorHistoria(historia: $0) }
+        .fullScreenCover(item: $abierta) { historia in
+            VisorHistoria(
+                historia: historia,
+                esMia: historia.user_id.lowercased() == store.usuario?.id.uuidString.lowercased(),
+                alEliminar: { historias.removeAll { $0.id == historia.id } }
+            )
+        }
     }
 
     private func cargar() async {
@@ -65,6 +74,10 @@ struct HistoriasReales: View {
 
 private struct VisorHistoria: View {
     let historia: Historia
+    let esMia: Bool
+    let alEliminar: () -> Void
+    @State private var confirmar = false
+    @State private var aviso = ""
     @Environment(\.dismiss) private var cerrar
     @State private var reproductor: AVPlayer?
 
@@ -77,9 +90,29 @@ private struct VisorHistoria: View {
             HStack {
                 Text("@\(historia.username)").bold()
                 Spacer()
+                Menu {
+                    Button {
+                        Task { await guardar() }
+                    } label: {
+                        Label("Guardar en Fotos", systemImage: "square.and.arrow.down")
+                    }
+                    if esMia {
+                        Button(role: .destructive) {
+                            confirmar = true
+                        } label: {
+                            Label("Eliminar historia", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44)
+                }
                 Button("Cerrar") { cerrar() }
             }
             .padding()
+
+            if !aviso.isEmpty {
+                Text(aviso).font(.caption)
+            }
 
             if esVideo {
                 VideoPlayer(player: reproductor)
@@ -99,5 +132,79 @@ private struct VisorHistoria: View {
             }
         }
         .onDisappear { reproductor?.pause() }
+        .confirmationDialog("¿Eliminar esta historia?", isPresented: $confirmar, titleVisibility: .visible) {
+            Button("Eliminar", role: .destructive) {
+                Task { await eliminar() }
+            }
+        }
+    }
+
+    private func eliminar() async {
+        guard let token = UserDefaults.standard.string(forKey: "chatty_token") else { return }
+        var peticion = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent("api/stories/\(historia.id)"))
+        peticion.httpMethod = "DELETE"
+        peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (_, respuesta) = try await URLSession.shared.data(for: peticion)
+            guard (respuesta as? HTTPURLResponse)?.statusCode == 200 else {
+                aviso = "No se pudo eliminar"
+                return
+            }
+            alEliminar()
+            cerrar()
+        } catch {
+            aviso = "No se pudo eliminar"
+        }
+    }
+
+    private func guardar() async {
+        guard let url = historia.url else { return }
+        aviso = "Guardando..."
+        do {
+            let (temporal, respuesta) = try await URLSession.shared.download(from: url)
+            guard (respuesta as? HTTPURLResponse)?.statusCode == 200 else {
+                aviso = "No se pudo descargar"
+                return
+            }
+            let destino = FileManager.default.temporaryDirectory
+                .appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: destino)
+            try FileManager.default.moveItem(at: temporal, to: destino)
+            let tipo: PHAssetResourceType = esVideo ? .video : .photo
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: tipo, fileURL: destino, options: nil)
+            }
+            aviso = "Guardado en Fotos"
+        } catch {
+            aviso = "No se pudo guardar. Revisa el permiso de Fotos."
+        }
+    }
+}
+
+struct AnimacionSubida: View {
+    let mensaje: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if mensaje.hasPrefix("Subiendo") {
+                TimelineView(.animation) { contexto in
+                    Circle()
+                        .trim(from: 0, to: 0.75)
+                        .stroke(
+                            AngularGradient(colors: [.purple, .pink, .blue], center: .center),
+                            style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(contexto.date.timeIntervalSinceReferenceDate * 360))
+                }
+                .frame(width: 26, height: 26)
+            } else if mensaje == "Historia publicada" {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.green)
+                    .transition(.scale)
+            }
+            Text(mensaje)
+        }
+        .animation(.spring(), value: mensaje)
     }
 }
