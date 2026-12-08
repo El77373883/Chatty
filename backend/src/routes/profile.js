@@ -52,6 +52,7 @@ const PORTADA_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp|mp4)$/;
 router.patch("/", requireAuth, async (req, res) => {
   try {
     const { display_name, bio, avatar_url, cover_url } = req.body || {};
+    const CAMPOS_EXTRA = ["lives_in", "hometown", "moved_from", "relationship", "studies", "works_at"];
 
     const campos = [];
     const valores = [];
@@ -73,6 +74,15 @@ router.patch("/", requireAuth, async (req, res) => {
         return res.status(400).json({ error: "Revisa la biografía." });
       }
       agregar("bio", bio.trim());
+    }
+
+    for (const campo of CAMPOS_EXTRA) {
+      const v = (req.body || {})[campo];
+      if (v === undefined) continue;
+      if (typeof v !== "string" || v.length > 80) {
+        return res.status(400).json({ error: "Revisa tus datos personales." });
+      }
+      agregar(campo, v.trim() === "" ? null : v.trim());
     }
 
     if (avatar_url != null) {
