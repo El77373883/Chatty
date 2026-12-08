@@ -234,6 +234,8 @@ private struct VisorHistoria: View {
                 }
                 .padding()
                 .accessibilityLabel("Quién vio mi historia")
+            } else {
+                BarraReacciones(id: historia.id).padding()
             }
         }
         .sheet(isPresented: $verVistas) { VistasHistoria(id: historia.id) }
