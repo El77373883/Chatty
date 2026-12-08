@@ -1,4 +1,3 @@
-
 import SwiftUI
 
 private struct UsuarioHallado: Decodable, Identifiable {
@@ -6,6 +5,7 @@ private struct UsuarioHallado: Decodable, Identifiable {
     let username: String
     let display_name: String
     let avatar_url: String?
+    let lives_in: String?
 }
 
 private struct RespuestaBusqueda: Decodable {
@@ -26,16 +26,11 @@ struct DiscoverView: View {
                         PerfilUsuario(usuario: u.username)
                     } label: {
                         HStack(spacing: 12) {
-                            AsyncImage(url: u.avatar_url.flatMap {
+                            AvatarAnimado(url: u.avatar_url.flatMap {
                                 URL(string: $0, relativeTo: AppConfig.apiBaseURL)?.absoluteURL
-                            }) { imagen in
-                                imagen.resizable().scaledToFill()
-                            } placeholder: {
-                                Image(systemName: "person.circle.fill")
-                                    .resizable()
-                                    .foregroundStyle(.purple)
-                            }
-                            .frame(width: 48, height: 48)
+                            }, maxPixel: 150)
+                            .frame(width: 52, height: 52)
+                            .background(Color.gray.opacity(0.2))
                             .clipShape(Circle())
 
                             VStack(alignment: .leading) {
@@ -43,6 +38,11 @@ struct DiscoverView: View {
                                 Text("@\(u.username)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if let v = u.lives_in, !v.isEmpty {
+                                    Label(v, systemImage: "house.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
