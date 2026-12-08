@@ -89,7 +89,17 @@ router.get("/", requireAuth, async (req, res) => {
        AND (
          u.id = $1
          OR (
-           s.audience = 'todos'
+           NOT EXISTS(
+             SELECT 1 FROM story_people sp
+             WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.hidden
+           )
+           AND (
+             s.audience = 'todos'
+             OR (s.audience = 'amigos' AND EXISTS(
+               SELECT 1 FROM story_people sp
+               WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.close_friend
+             ))
+           )
            AND (
              u.is_private = FALSE
              OR EXISTS(
@@ -116,7 +126,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
   try {
     const { audience } = req.body;
 
-    if (!["todos", "solo_yo"].includes(audience)) {
+    if (!["todos", "amigos", "solo_yo"].includes(audience)) {
       return res.status(400).json({ error: "Privacidad no válida." });
     }
 
@@ -135,6 +145,51 @@ router.patch("/:id", requireAuth, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo cambiar la privacidad." });
+  }
+});
+
+// Mis seguidores, con su estado para historias
+router.get("/personas", requireAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT u.id, u.username,
+              COALESCE(sp.hidden, FALSE) AS hidden,
+              COALESCE(sp.close_friend, FALSE) AS close_friend
+       FROM follows f
+       JOIN users u ON u.id = f.follower_id
+       LEFT JOIN story_people sp ON sp.owner_id = $1 AND sp.person_id = u.id
+       WHERE f.following_id = $1
+       ORDER BY u.username`,
+      [req.user.id]
+    );
+    res.json({ people: result.rows });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo cargar la lista." });
+  }
+});
+
+router.put("/personas/:id", requireAuth, async (req, res) => {
+  try {
+    const { hidden, close_friend } = req.body;
+    if (typeof hidden !== "boolean" || typeof close_friend !== "boolean") {
+      return res.status(400).json({ error: "Datos no válidos." });
+    }
+    const result = await db.query(
+      `INSERT INTO story_people (owner_id, person_id, hidden, close_friend)
+       SELECT $1, follower_id, $3, $4 FROM follows
+       WHERE following_id = $1 AND follower_id = $2
+       ON CONFLICT (owner_id, person_id)
+       DO UPDATE SET hidden = $3, close_friend = $4`,
+      [req.user.id, req.params.id, hidden, close_friend]
+    );
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Seguidor no encontrado." });
+    }
+    res.json({ saved: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar." });
   }
 });
 
