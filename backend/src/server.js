@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -29,6 +28,8 @@ const PORT = Number(process.env.PORT || 3000);
 const uploadDir = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
 
 fs.mkdirSync(uploadDir, { recursive: true });
+
+app.set("trust proxy", 1);
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" }
