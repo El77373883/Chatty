@@ -32,7 +32,10 @@ struct ProfileView: View {
 }
 
 private struct DatosActuales: Decodable {
-    struct Datos: Decodable { let bio: String? }
+    struct Datos: Decodable {
+        let bio: String?
+        let cover_url: String?
+    }
     let user: Datos
 }
 
@@ -44,25 +47,41 @@ private struct EditarPerfil: View {
     @State private var item: PhotosPickerItem?
     @State private var foto: UIImage?
     @State private var gif: Data?
+    @State private var itemPortada: PhotosPickerItem?
+    @State private var portada: UIImage?
+    @State private var portadaActual: String?
     @State private var aviso = ""
     @State private var ocupado = true
 
     var body: some View {
         NavigationStack {
             Form {
-                PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
-                    HStack {
-                        if let foto {
-                            Image(uiImage: foto).resizable().scaledToFill()
-                                .frame(width: 70, height: 70)
-                                .clipShape(Circle())
+                Section("Foto de portada") {
+                    PhotosPicker(selection: $itemPortada, matching: .images) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            vistaPortada
+                            Label("Cambiar foto de portada", systemImage: "photo")
                         }
-                        Label("Cambiar foto de perfil", systemImage: "camera")
                     }
                 }
-                TextField("Nombre", text: $nombre)
-                TextField("Biografía (máx. 160)", text: $bio, axis: .vertical)
-                if !aviso.isEmpty { Text(aviso) }
+
+                Section("Foto de perfil") {
+                    PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
+                        HStack {
+                            vistaAvatar
+                            Label("Cambiar foto de perfil", systemImage: "camera")
+                        }
+                    }
+                }
+
+                Section("Datos") {
+                    TextField("Nombre", text: $nombre)
+                    TextField("Biografía (máx. 160)", text: $bio, axis: .vertical)
+                }
+
+                if !aviso.isEmpty {
+                    Section { Text(aviso) }
+                }
             }
             .navigationTitle("Editar perfil")
             .toolbar {
@@ -82,14 +101,120 @@ private struct EditarPerfil: View {
                     aviso = gif == nil ? "" : "GIF seleccionado"
                 }
             }
+            .task(id: itemPortada) {
+                if let datos = try? await itemPortada?.loadTransferable(type: Data.self) {
+                    portada = UIImage(data: datos)
+                }
+            }
         }
     }
 
+    // MARK: - Vistas previas
+
+    private var vistaPortada: some View {
+        Color.gray.opacity(0.2)
+            .frame(height: 130)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let portada {
+                    Image(uiImage: portada)
+                        .resizable()
+                        .scaledToFill()
+                } else if let url = urlArchivo(portadaActual) {
+                    AsyncImage(url: url) { fase in
+                        if let imagen = fase.image {
+                            imagen.resizable().scaledToFill()
+                        }
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private var vistaAvatar: some View {
+        if let foto {
+            Image(uiImage: foto)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 70, height: 70)
+                .clipShape(Circle())
+        } else if let url = urlArchivo(store.usuario?.fotoPerfil) {
+            AsyncImage(url: url) { fase in
+                if let imagen = fase.image {
+                    imagen.resizable().scaledToFill()
+                } else {
+                    Color.gray.opacity(0.2)
+                }
+            }
+            .frame(width: 70, height: 70)
+            .clipShape(Circle())
+        }
+    }
+
+    // MARK: - Red
+
+    private func urlArchivo(_ ruta: String?) -> URL? {
+        guard let ruta, !ruta.isEmpty else { return nil }
+        if ruta.hasPrefix("http") { return URL(string: ruta) }
+        return URL(string: AppConfig.apiBaseURL.absoluteString + ruta)
+    }
+
+    // Arma la dirección por partes, igual que APIClient (así no se pierde la "/")
+    private func direccionApi(_ ruta: String) -> URL {
+        var url = AppConfig.apiBaseURL
+        for parte in ruta.split(separator: "/") {
+            url = url.appendingPathComponent(String(parte))
+        }
+        return url
+    }
+
     private func peticion(_ ruta: String) -> URLRequest {
-        var p = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent(ruta))
+        var p = URLRequest(url: direccionApi(ruta))
         let token = UserDefaults.standard.string(forKey: "chatty_token") ?? ""
         p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return p
+    }
+
+    private func reducir(_ imagen: UIImage, maximo: CGFloat) -> Data {
+        let lado = max(imagen.size.width, imagen.size.height, 1)
+        let escala = min(1, maximo / lado)
+        let medida = CGSize(
+            width: imagen.size.width * escala,
+            height: imagen.size.height * escala
+        )
+        let formato = UIGraphicsImageRendererFormat()
+        formato.scale = 1
+        let render = UIGraphicsImageRenderer(size: medida, format: formato)
+        return render.jpegData(withCompressionQuality: 0.85) { _ in
+            imagen.draw(in: CGRect(origin: .zero, size: medida))
+        }
+    }
+
+    private func subir(_ datos: Data, extensionArchivo: String) async throws -> String? {
+        let limite = UUID().uuidString
+        let tipo = extensionArchivo == "gif" ? "image/gif" : "image/jpeg"
+
+        var cuerpo = Data()
+        cuerpo.append(Data("--\(limite)\r\n".utf8))
+        cuerpo.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"archivo.\(extensionArchivo)\"\r\n".utf8))
+        cuerpo.append(Data("Content-Type: \(tipo)\r\n\r\n".utf8))
+        cuerpo.append(datos)
+        cuerpo.append(Data("\r\n--\(limite)--\r\n".utf8))
+
+        var p = peticion("api/media")
+        p.httpMethod = "POST"
+        p.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")
+
+        let (d, r) = try await URLSession.shared.upload(for: p, from: cuerpo)
+        let json = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+
+        guard (r as? HTTPURLResponse)?.statusCode == 201,
+              let url = json?["url"] as? String else {
+            aviso = (json?["error"] as? String) ?? "No se pudo subir el archivo."
+            return nil
+        }
+        return url
     }
 
     private func cargar() async {
@@ -97,62 +222,53 @@ private struct EditarPerfil: View {
         do {
             let ruta = "api/users/\(store.usuario?.usuario ?? "")"
             let (d, _) = try await URLSession.shared.data(for: peticion(ruta))
-            bio = try JSONDecoder().decode(DatosActuales.self, from: d).user.bio ?? ""
-            ocupado = false
+            let datos = try JSONDecoder().decode(DatosActuales.self, from: d)
+            bio = datos.user.bio ?? ""
+            portadaActual = datos.user.cover_url
         } catch {
             aviso = "No se pudo cargar tu perfil."
         }
+        ocupado = false
     }
 
     private func guardar() async {
         ocupado = true
         defer { ocupado = false }
         do {
-            var cambios = ["display_name": nombre, "bio": bio]
+            var cambios: [String: String] = ["display_name": nombre, "bio": bio]
             var nuevaFoto: String?
 
             if let gif, gif.count > 8_000_000 {
                 aviso = "El GIF pesa más de 8 MB. Elige otro."
                 return
             }
-            if let foto {
-                // Reducir a 600 px y subir
-                let escala = min(1, 600 / max(foto.size.width, foto.size.height))
-                let medida = CGSize(width: foto.size.width * escala, height: foto.size.height * escala)
-                let formato = UIGraphicsImageRendererFormat()
-                formato.scale = 1
-                // El GIF se sube tal cual para no perder la animación
-                let jpg = UIGraphicsImageRenderer(size: medida, format: formato)
-                    .jpegData(withCompressionQuality: 0.85) { _ in
-                        foto.draw(in: CGRect(origin: .zero, size: medida))
-                    }
-                let limite = UUID().uuidString
-                var cuerpo = Data("--\(limite)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"perfil.\(gif == nil ? "jpg" : "gif")\"\r\nContent-Type: image/\(gif == nil ? "jpeg" : "gif")\r\n\r\n".utf8)
-                cuerpo.append(gif ?? jpg)
-                cuerpo.append(Data("\r\n--\(limite)--\r\n".utf8))
 
-                var p = peticion("api/media")
-                p.httpMethod = "POST"
-                p.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")
-                let (d, _) = try await URLSession.shared.upload(for: p, from: cuerpo)
-                let json = try JSONSerialization.jsonObject(with: d) as? [String: Any]
-                guard let url = json?["url"] as? String else {
-                    aviso = "No se pudo subir la foto."
-                    return
-                }
+            if let foto {
+                let datos = gif ?? reducir(foto, maximo: 600)
+                let ext = gif == nil ? "jpg" : "gif"
+                guard let url = try await subir(datos, extensionArchivo: ext) else { return }
                 nuevaFoto = url
                 cambios["avatar_url"] = url
+            }
+
+            if let portada {
+                let datos = reducir(portada, maximo: 1600)
+                guard let url = try await subir(datos, extensionArchivo: "jpg") else { return }
+                cambios["cover_url"] = url
             }
 
             var p = peticion("api/profile")
             p.httpMethod = "PATCH"
             p.setValue("application/json", forHTTPHeaderField: "Content-Type")
             p.httpBody = try JSONSerialization.data(withJSONObject: cambios)
-            let (_, r) = try await URLSession.shared.data(for: p)
+
+            let (d, r) = try await URLSession.shared.data(for: p)
             guard (r as? HTTPURLResponse)?.statusCode == 200 else {
-                aviso = "No se pudo guardar."
+                let json = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+                aviso = (json?["error"] as? String) ?? "No se pudo guardar."
                 return
             }
+
             store.usuario?.nombre = nombre
             if let nuevaFoto { store.usuario?.fotoPerfil = nuevaFoto }
             cerrar()
