@@ -44,7 +44,7 @@ struct VistasHistoria: View {
                 if !aviso.isEmpty { Text(aviso) }
                 ForEach(vistas) { vista in
                     NavigationLink {
-                        PerfilVisor(usuario: vista.username)
+                        PerfilUsuario(usuario: vista.username)
                     } label: {
                         HStack {
                             Avatar(ruta: vista.avatar_url, lado: 44)
@@ -92,60 +92,6 @@ private struct Avatar: View {
         }
         .frame(width: lado, height: lado)
         .clipShape(Circle())
-    }
-}
-
-private struct Perfil: Decodable {
-    struct Datos: Decodable {
-        let display_name: String
-        let username: String
-        let avatar_url: String?
-        let bio: String?
-        let posts_count: String
-        let followers_count: String
-        let following_count: String
-    }
-    let user: Datos
-}
-
-private struct PerfilVisor: View {
-    let usuario: String
-    @State private var datos: Perfil.Datos?
-    @State private var aviso = "Cargando perfil..."
-
-    var body: some View {
-        VStack(spacing: 12) {
-            if let datos {
-                Avatar(ruta: datos.avatar_url, lado: 110)
-                Text(datos.display_name).font(.title2.bold())
-                Text("@\(datos.username)").foregroundStyle(.secondary)
-                Text(datos.bio ?? "")
-                HStack(spacing: 30) {
-                    cifra(datos.posts_count, "Publicaciones")
-                    cifra(datos.followers_count, "Seguidores")
-                    cifra(datos.following_count, "Seguidos")
-                }
-            } else {
-                Text(aviso)
-            }
-            Spacer()
-        }
-        .padding()
-        .task {
-            do {
-                let (d, _) = try await URLSession.shared.data(for: peticion("api/users/\(usuario)"))
-                datos = try JSONDecoder().decode(Perfil.self, from: d).user
-            } catch {
-                aviso = "No se pudo cargar el perfil."
-            }
-        }
-    }
-
-    private func cifra(_ numero: String, _ titulo: String) -> some View {
-        VStack {
-            Text(numero).bold()
-            Text(titulo).font(.caption)
-        }
     }
 }
 
