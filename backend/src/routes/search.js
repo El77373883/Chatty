@@ -14,7 +14,8 @@ router.get("/", requireAuth, async (req, res) => {
       .replace(/[\\%_]/g, "\\$&");
 
     const result = await db.query(
-      `SELECT id, username, display_name, avatar_url, lives_in, is_verified, is_admin
+      `SELECT id, username, display_name, avatar_url, lives_in, is_verified, is_admin,
+              (CASE WHEN plaque_enabled THEN active_plaque END) AS plaque
        FROM users
        WHERE id <> $1
        AND (username ILIKE $2 OR display_name ILIKE $2)
