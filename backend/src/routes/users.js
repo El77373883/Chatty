@@ -66,6 +66,13 @@ router.get("/:username", requireAuth, async (req, res) => {
         u.cover_url,
         u.bio,
         u.is_private,
+        u.created_at,
+        u.lives_in,
+        u.hometown,
+        u.moved_from,
+        u.relationship,
+        u.studies,
+        u.works_at,
 
         (SELECT COUNT(*)
          FROM posts p
