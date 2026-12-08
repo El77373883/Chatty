@@ -21,14 +21,32 @@ struct AvatarAnimado: View {
             }
         }
         .task(id: url) {
+            guard let url else { imagen = nil; return }
+            let clave = "\(url.absoluteString)#\(maxPixel)" as NSString
+
+            // Si ya se mostró antes, aparece al instante
+            if let guardada = AvatarAnimado.memoria.object(forKey: clave) {
+                imagen = guardada
+                return
+            }
             imagen = nil
-            guard let url,
-                  let (datos, _) = try? await URLSession.shared.data(from: url) else { return }
-            imagen = decodificar(datos)
+
+            guard let (datos, _) = try? await URLSession.shared.data(from: url) else { return }
+            let limite = maxPixel
+            // Decodificar fuera del hilo principal para no congelar la pantalla
+            let resultado = await Task.detached(priority: .userInitiated) {
+                AvatarAnimado.decodificar(datos, maxPixel: limite)
+            }.value
+            if let resultado {
+                AvatarAnimado.memoria.setObject(resultado, forKey: clave)
+                imagen = resultado
+            }
         }
     }
 
-    private func decodificar(_ datos: Data) -> UIImage? {
+    private static let memoria = NSCache<NSString, UIImage>()
+
+    private static func decodificar(_ datos: Data, maxPixel: Int) -> UIImage? {
         guard let fuente = CGImageSourceCreateWithData(datos as CFData, nil) else { return nil }
         let total = CGImageSourceGetCount(fuente)
         guard total > 1 else { return UIImage(data: datos) }
@@ -41,8 +59,8 @@ struct AvatarAnimado: View {
         var cuadros: [UIImage] = []
         var duracion = 0.0
 
-        // Máximo 100 cuadros para no llenar la memoria
-        for i in 0..<min(total, 100) {
+        // Máximo 80 cuadros para no llenar la memoria
+        for i in 0..<min(total, 80) {
             guard let cg = CGImageSourceCreateThumbnailAtIndex(fuente, i, opciones) else { continue }
             let info = CGImageSourceCopyPropertiesAtIndex(fuente, i, nil) as? [CFString: Any]
             let datosGif = info?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
