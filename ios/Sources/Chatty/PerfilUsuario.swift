@@ -59,6 +59,7 @@ struct PerfilUsuario: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .task { await cargar() }
+        .refreshable { await cargar() }
     }
 
     private var portada: some View {
