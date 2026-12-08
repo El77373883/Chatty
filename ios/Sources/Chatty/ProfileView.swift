@@ -52,6 +52,9 @@ private struct EditarPerfil: View {
     @State private var portadaActual: String?
     @State private var portadaDatos: Data?
     @State private var portadaTipo = "jpg"
+    @State private var guardando = false
+    @State private var terminado = false
+    @State private var paso = ""
     @State private var aviso = ""
     @State private var ocupado = true
 
@@ -95,6 +98,30 @@ private struct EditarPerfil: View {
                         .disabled(ocupado)
                 }
             }
+            .interactiveDismissDisabled(guardando)
+            .overlay {
+                if guardando {
+                    ZStack {
+                        Color.black.opacity(0.35).ignoresSafeArea()
+                        VStack(spacing: 14) {
+                            if terminado {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 46))
+                                    .foregroundStyle(.green)
+                                    .transition(.scale.combined(with: .opacity))
+                            } else {
+                                ProgressView().scaleEffect(1.5)
+                            }
+                            Text(paso).font(.subheadline.bold())
+                        }
+                        .padding(28)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(.spring(), value: terminado)
+            .animation(.easeInOut, value: guardando)
             .task { await cargar() }
             .task(id: item) {
                 if let datos = try? await item?.loadTransferable(type: Data.self) {
@@ -260,7 +287,13 @@ private struct EditarPerfil: View {
 
     private func guardar() async {
         ocupado = true
-        defer { ocupado = false }
+        guardando = true
+        terminado = false
+        paso = "Preparando…"
+        defer {
+            ocupado = false
+            if !terminado { guardando = false }
+        }
         do {
             var cambios: [String: String] = ["display_name": nombre, "bio": bio]
             var nuevaFoto: String?
@@ -271,6 +304,7 @@ private struct EditarPerfil: View {
             }
 
             if let foto {
+                paso = "Subiendo foto de perfil…"
                 let datos = gif ?? reducir(foto, maximo: 600)
                 let ext = gif == nil ? "jpg" : "gif"
                 guard let url = try await subir(datos, extensionArchivo: ext) else { return }
@@ -279,6 +313,7 @@ private struct EditarPerfil: View {
             }
 
             if portadaTipo == "mp4", let crudo = portadaDatos {
+                paso = "Comprimiendo video…"
                 let comprimido: Data
                 do {
                     comprimido = try await comprimirPortada(crudo)
@@ -286,6 +321,7 @@ private struct EditarPerfil: View {
                     aviso = error.localizedDescription
                     return
                 }
+                paso = "Subiendo portada…"
                 guard let url = try await subir(comprimido, extensionArchivo: "mp4") else { return }
                 cambios["cover_url"] = url
             } else if portadaTipo == "gif", let crudo = portadaDatos {
@@ -293,14 +329,17 @@ private struct EditarPerfil: View {
                     aviso = "El GIF de portada pesa más de 15 MB."
                     return
                 }
+                paso = "Subiendo portada…"
                 guard let url = try await subir(crudo, extensionArchivo: "gif") else { return }
                 cambios["cover_url"] = url
             } else if let portada {
+                paso = "Subiendo portada…"
                 let datos = reducir(portada, maximo: 1600)
                 guard let url = try await subir(datos, extensionArchivo: "jpg") else { return }
                 cambios["cover_url"] = url
             }
 
+            paso = "Guardando perfil…"
             var p = peticion("api/profile")
             p.httpMethod = "PATCH"
             p.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -315,6 +354,9 @@ private struct EditarPerfil: View {
 
             store.usuario?.nombre = nombre
             if let nuevaFoto { store.usuario?.fotoPerfil = nuevaFoto }
+            terminado = true
+            paso = "¡Listo!"
+            try? await Task.sleep(nanoseconds: 700_000_000)
             cerrar()
         } catch {
             aviso = "No se pudo guardar."
