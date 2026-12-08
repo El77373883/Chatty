@@ -181,7 +181,7 @@ router.put("/personas/:id", requireAuth, async (req, res) => {
     }
     const result = await db.query(
       `INSERT INTO story_people (owner_id, person_id, hidden, close_friend)
-       SELECT $1, follower_id, $3, $4 FROM follows
+       SELECT $1::uuid, follower_id, $3::boolean, $4::boolean FROM follows
        WHERE following_id = $1 AND follower_id = $2
        ON CONFLICT (owner_id, person_id)
        DO UPDATE SET hidden = $3, close_friend = $4`,
@@ -202,7 +202,7 @@ router.post("/:id/view", requireAuth, async (req, res) => {
   try {
     await db.query(
       `INSERT INTO story_views (story_id, viewer_id)
-       SELECT s.id, $1 FROM stories s
+       SELECT s.id, $1::uuid FROM stories s
        JOIN users u ON u.id = s.user_id
        WHERE s.id = $2 AND s.expires_at > NOW() AND u.id <> $1
        AND (${PUEDE_VER})
@@ -216,11 +216,38 @@ router.post("/:id/view", requireAuth, async (req, res) => {
   }
 });
 
+// Reaccionar a una historia
+router.post("/:id/reaction", requireAuth, async (req, res) => {
+  try {
+    const { reaction } = req.body;
+    if (!["❤️", "😂", "😮", "😢", "🔥", "👍"].includes(reaction)) {
+      return res.status(400).json({ error: "Reacción no válida." });
+    }
+    const result = await db.query(
+      `INSERT INTO story_views (story_id, viewer_id, reaction)
+       SELECT s.id, $1::uuid, $3::text FROM stories s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.id = $2 AND s.expires_at > NOW() AND u.id <> $1
+       AND (${PUEDE_VER})
+       ON CONFLICT (story_id, viewer_id)
+       DO UPDATE SET reaction = EXCLUDED.reaction`,
+      [req.user.id, req.params.id, reaction]
+    );
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Historia no encontrada." });
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo reaccionar." });
+  }
+});
+
 // Quién vio mi historia (solo el dueño)
 router.get("/:id/views", requireAuth, async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT u.id, u.username, v.viewed_at
+      `SELECT u.id, u.username, u.avatar_url, v.viewed_at, v.reaction
        FROM story_views v
        JOIN stories s ON s.id = v.story_id
        JOIN users u ON u.id = v.viewer_id
