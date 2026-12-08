@@ -1,9 +1,11 @@
 
 
 import SwiftUI
+import PhotosUI
 
 struct FeedView: View {
     @EnvironmentObject var store: ChattyStore
+    @State private var seleccionHistoria: PhotosPickerItem?
 
     var body: some View {
         NavigationStack {
@@ -48,13 +50,27 @@ struct FeedView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    historia(nombre: "Tu historia", propia: true)
+                    PhotosPicker(
+                        selection: $seleccionHistoria,
+                        matching: .any(of: [.images, .videos])
+                    ) {
+                        historia(nombre: "Tu historia", propia: true)
+                    }
+                    .buttonStyle(.plain)
+
                     historia(nombre: "Descubrir")
                     historia(nombre: "Amigos")
                     historia(nombre: "Tendencias")
                     historia(nombre: "Chatty")
                 }
                 .padding(.horizontal)
+            }
+
+            if seleccionHistoria != nil {
+                Text("Archivo elegido. Todavía falta programar la subida.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
             }
         }
     }
@@ -68,11 +84,7 @@ struct FeedView: View {
                 Circle()
                     .stroke(
                         LinearGradient(
-                            colors: [
-                                .purple,
-                                .blue,
-                                .pink
-                            ],
+                            colors: [.purple, .blue, .pink],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
