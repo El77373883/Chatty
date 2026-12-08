@@ -13,6 +13,7 @@ fs.mkdirSync(uploadDir, { recursive: true });
 
 const tiposPermitidos = new Set([
   "image/jpeg",
+  "image/gif",
   "image/png",
   "image/webp",
   "image/heic",
