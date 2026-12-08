@@ -50,6 +50,8 @@ private struct EditarPerfil: View {
     @State private var itemPortada: PhotosPickerItem?
     @State private var portada: UIImage?
     @State private var portadaActual: String?
+    @State private var portadaDatos: Data?
+    @State private var portadaTipo = "jpg"
     @State private var aviso = ""
     @State private var ocupado = true
 
@@ -57,10 +59,10 @@ private struct EditarPerfil: View {
         NavigationStack {
             Form {
                 Section("Foto de portada") {
-                    PhotosPicker(selection: $itemPortada, matching: .images) {
+                    PhotosPicker(selection: $itemPortada, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
                         VStack(alignment: .leading, spacing: 10) {
                             vistaPortada
-                            Label("Cambiar foto de portada", systemImage: "photo")
+                            Label("Cambiar portada (foto, GIF o video)", systemImage: "photo")
                         }
                     }
                 }
@@ -102,8 +104,23 @@ private struct EditarPerfil: View {
                 }
             }
             .task(id: itemPortada) {
-                if let datos = try? await itemPortada?.loadTransferable(type: Data.self) {
+                guard let elegido = itemPortada,
+                      let datos = try? await elegido.loadTransferable(type: Data.self) else { return }
+                let esVideo = elegido.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                if esVideo {
+                    portada = nil
+                    portadaDatos = datos
+                    portadaTipo = "mp4"
+                    aviso = "Video de portada elegido"
+                } else if datos.starts(with: Array("GIF8".utf8)) {
                     portada = UIImage(data: datos)
+                    portadaDatos = datos
+                    portadaTipo = "gif"
+                    aviso = "GIF de portada elegido"
+                } else {
+                    portada = UIImage(data: datos)
+                    portadaDatos = nil
+                    portadaTipo = "jpg"
                 }
             }
         }
@@ -120,6 +137,10 @@ private struct EditarPerfil: View {
                     Image(uiImage: portada)
                         .resizable()
                         .scaledToFill()
+                } else if portadaTipo == "mp4" && portadaDatos != nil {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
                 } else if let url = urlArchivo(portadaActual) {
                     AsyncImage(url: url) { fase in
                         if let imagen = fase.image {
@@ -193,7 +214,12 @@ private struct EditarPerfil: View {
 
     private func subir(_ datos: Data, extensionArchivo: String) async throws -> String? {
         let limite = UUID().uuidString
-        let tipo = extensionArchivo == "gif" ? "image/gif" : "image/jpeg"
+        let tipo: String
+        switch extensionArchivo {
+        case "gif": tipo = "image/gif"
+        case "mp4": tipo = "video/mp4"
+        default: tipo = "image/jpeg"
+        }
 
         var cuerpo = Data()
         cuerpo.append(Data("--\(limite)\r\n".utf8))
@@ -204,6 +230,7 @@ private struct EditarPerfil: View {
 
         var p = peticion("api/media")
         p.httpMethod = "POST"
+        p.timeoutInterval = 120
         p.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")
 
         let (d, r) = try await URLSession.shared.upload(for: p, from: cuerpo)
@@ -251,7 +278,24 @@ private struct EditarPerfil: View {
                 cambios["avatar_url"] = url
             }
 
-            if let portada {
+            if portadaTipo == "mp4", let crudo = portadaDatos {
+                let comprimido: Data
+                do {
+                    comprimido = try await comprimirPortada(crudo)
+                } catch {
+                    aviso = error.localizedDescription
+                    return
+                }
+                guard let url = try await subir(comprimido, extensionArchivo: "mp4") else { return }
+                cambios["cover_url"] = url
+            } else if portadaTipo == "gif", let crudo = portadaDatos {
+                guard crudo.count <= 15_000_000 else {
+                    aviso = "El GIF de portada pesa más de 15 MB."
+                    return
+                }
+                guard let url = try await subir(crudo, extensionArchivo: "gif") else { return }
+                cambios["cover_url"] = url
+            } else if let portada {
                 let datos = reducir(portada, maximo: 1600)
                 guard let url = try await subir(datos, extensionArchivo: "jpg") else { return }
                 cambios["cover_url"] = url
