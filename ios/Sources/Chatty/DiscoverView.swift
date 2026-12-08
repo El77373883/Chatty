@@ -8,6 +8,7 @@ private struct UsuarioHallado: Decodable, Identifiable {
     let lives_in: String?
     let is_verified: Bool?
     let is_admin: Bool?
+    let plaque: String?
 }
 
 private struct RespuestaBusqueda: Decodable {
@@ -52,6 +53,13 @@ struct DiscoverView: View {
                             }
                         }
                     }
+                    .listRowBackground(
+                        Group {
+                            if let p = u.plaque {
+                                FondoPlaca(id: p).padding(.vertical, 2)
+                            }
+                        }
+                    )
                 }
             }
             .listStyle(.plain)
