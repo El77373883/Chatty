@@ -49,10 +49,27 @@ struct AvatarAnimado: View {
     @State private var imagen: UIImage?
     @State private var fallo = ""
 
+    private var esGif: Bool { url?.pathExtension.lowercased() == "gif" }
+
+    // Fotos normales (y GIF que fallen): carga estándar de iOS
+    @ViewBuilder private var respaldo: some View {
+        AsyncImage(url: url) { fase in
+            if let imagen = fase.image {
+                imagen.resizable().scaledToFill()
+            } else if icono {
+                Image(systemName: "person.circle.fill")
+                    .resizable()
+                    .foregroundStyle(.gray)
+            }
+        }
+    }
+
     var body: some View {
         ZStack {
             if let imagen {
                 VistaImagen(imagen: imagen)
+            } else if !esGif || !fallo.isEmpty {
+                respaldo
             } else if icono {
                 Image(systemName: "person.circle.fill")
                     .resizable()
@@ -71,7 +88,8 @@ struct AvatarAnimado: View {
 
     private func cargar() async {
         fallo = ""
-        guard let url else {
+        // Solo los GIF necesitan el decodificador propio
+        guard let url, esGif else {
             imagen = nil
             return
         }
