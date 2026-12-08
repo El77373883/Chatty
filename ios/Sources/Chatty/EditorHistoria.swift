@@ -50,18 +50,14 @@ struct EditorHistoria: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Button("Cancelar", action: cancelar)
-                Spacer()
-                Button("Compartir") { exportar() }
-                    .buttonStyle(.borderedProminent)
-            }
+        ZStack {
+            Color.black.ignoresSafeArea()
 
             GeometryReader { geo in
                 let w = min(geo.size.width,
                             geo.size.height * foto.size.width / max(foto.size.height, 1))
                 lienzo(w)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
                     .gesture(
                         DragGesture()
                             .updating($arrastre) { v, estado, _ in estado = v.translation }
@@ -74,19 +70,67 @@ struct EditorHistoria: View {
                     .onAppear { ancho = w }
                     .onChange(of: w) { ancho = $0 }
             }
-
-            HStack {
-                TextField("Escribe y arrastra el texto", text: $texto)
-                    .textFieldStyle(.roundedBorder)
-                ColorPicker("Color", selection: $color).labelsHidden()
-            }
-
-            Picker("Filtro", selection: $filtro) {
-                ForEach(filtros, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            .pickerStyle(.segmented)
+            .padding(.horizontal, 8)
         }
-        .padding()
+        .safeAreaInset(edge: .top) {
+            HStack {
+                Button(action: cancelar) {
+                    Image(systemName: "xmark")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(.black.opacity(0.45), in: Circle())
+                }
+                Spacer()
+                Button { exportar() } label: {
+                    Text("Compartir")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(colors: [.blue, .purple],
+                                           startPoint: .leading, endPoint: .trailing),
+                            in: Capsule()
+                        )
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    TextField("Escribe y arrastra el texto", text: $texto)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.white.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.white)
+                        .tint(.white)
+                    ColorPicker("Color", selection: $color).labelsHidden()
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(filtros, id: \.1) { f in
+                            Button { filtro = f.1 } label: {
+                                Text(f.0)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(filtro == f.1 ? .black : .white)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(filtro == f.1 ? Color.white : Color.white.opacity(0.18),
+                                                in: Capsule())
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.black.opacity(0.01))
+        }
+        .preferredColorScheme(.dark)
     }
 
     @MainActor private func exportar() {
