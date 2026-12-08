@@ -5,6 +5,7 @@ const { requireAuth } = require("../middleware/auth");
 const router = express.Router();
 
 const URL_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp)$/;
+const PORTADA_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp|mp4)$/;
 
 router.patch("/", requireAuth, async (req, res) => {
   try {
@@ -40,7 +41,7 @@ router.patch("/", requireAuth, async (req, res) => {
     }
 
     if (cover_url != null) {
-      if (typeof cover_url !== "string" || !URL_VALIDA.test(cover_url)) {
+      if (typeof cover_url !== "string" || !PORTADA_VALIDA.test(cover_url)) {
         return res.status(400).json({ error: "Portada no válida." });
       }
       agregar("cover_url", cover_url);
