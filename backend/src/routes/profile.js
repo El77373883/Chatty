@@ -4,31 +4,54 @@ const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
 
+const URL_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp)$/;
+
 // Editar mi perfil: PATCH /api/profile
 router.patch("/", requireAuth, async (req, res) => {
   try {
-    const { display_name, bio, avatar_url } = req.body;
-    const nombre = typeof display_name === "string" ? display_name.trim() : "";
+    const { display_name, bio, avatar_url, cover_url } = req.body || {};
 
-    if (!nombre || nombre.length > 60 || typeof bio !== "string" || bio.length > 160) {
-      return res.status(400).json({ error: "Revisa el nombre y la biografía." });
+    const campos = [];
+    const valores = [];
+    const agregar = (columna, valor) => {
+      valores.push(valor);
+      campos.push(`${columna} = $${valores.length}`);
+    };
+
+    if (display_name !== undefined) {
+      const nombre = typeof display_name === "string" ? display_name.trim() : "";
+      if (!nombre || nombre.length > 60) {
+        return res.status(400).json({ error: "Revisa el nombre." });
+      }
+      agregar("display_name", nombre);
     }
-    if (avatar_url != null && !/^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif)$/.test(avatar_url)) {
-      return res.status(400).json({ error: "Foto no válida." });
+
+    if (bio !== undefined) {
+      if (typeof bio !== "string" || bio.length > 160) {
+        return res.status(400).json({ error: "Revisa la biografía." });
+      }
+      agregar("bio", bio.trim());
     }
+
+    if (avatar_url != null) {
+      if (typeof avatar_url !== "string" || !URL_VALIDA.test(avatar_url)) {
+        return res.status(400).json({ error: "Foto no válida." });
+      }
+      agregar("avatar_url", avatar_url);
+    }
+
+    if (cover_url != null) {
+      if (typeof cover_url !== "string" || !URL_VALIDA.test(cover_url)) {
+        return res.status(400).json({ error: "Portada no válida." });
+      }
+      agregar("cover_url", cover_url);
+    }
+
+    if (!campos.length) {
+      return res.status(400).json({ error: "No hay cambios para guardar." });
+    }
+
+    valores.push(req.user.id);
 
     await db.query(
-      `UPDATE users
-       SET display_name = $1, bio = $2, avatar_url = COALESCE($3, avatar_url)
-       WHERE id = $4`,
-      [nombre, bio.trim(), avatar_url ?? null, req.user.id]
-    );
-
-    res.json({ saved: true });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "No se pudo guardar el perfil." });
-  }
-});
-
-module.exports = router;
+      `UPDATE users SET
