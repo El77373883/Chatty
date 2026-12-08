@@ -88,34 +88,40 @@ private struct VisorGrupo: View {
     var body: some View {
         if historias.indices.contains(indice) {
             let actual = historias[indice]
-            VStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    ForEach(historias.indices, id: \.self) { i in
-                        Capsule()
-                            .fill(i <= indice ? Color.purple : Color.gray.opacity(0.3))
-                            .frame(height: 3)
+            VisorHistoria(
+                historia: actual,
+                esMia: esMia,
+                alEliminar: { alEliminar(actual.id) },
+                indice: indice,
+                total: historias.count,
+                mover: { paso in
+                    let nuevo = indice + paso
+                    if nuevo >= historias.count {
+                        cerrar()
+                    } else if nuevo >= 0 {
+                        indice = nuevo
                     }
                 }
-                .padding(.horizontal)
-
-                VisorHistoria(historia: actual, esMia: esMia, alEliminar: { alEliminar(actual.id) })
-                    .id(actual.id)
-
-                HStack {
-                    Button("Anterior") { indice -= 1 }
-                        .disabled(indice == 0)
-                    Spacer()
-                    Button(indice == historias.count - 1 ? "Terminar" : "Siguiente") {
-                        if indice == historias.count - 1 {
-                            cerrar()
-                        } else {
-                            indice += 1
-                        }
-                    }
-                }
-                .padding()
-            }
+            )
+            .id(actual.id)
         }
+    }
+}
+
+// Video a pantalla completa, sin controles
+private struct VideoCompleto: UIViewRepresentable {
+    let reproductor: AVPlayer?
+
+    final class Vista: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+    }
+
+    func makeUIView(context: Context) -> Vista { Vista() }
+
+    func updateUIView(_ vista: Vista, context: Context) {
+        let capa = vista.layer as? AVPlayerLayer
+        capa?.videoGravity = .resizeAspectFill
+        capa?.player = reproductor
     }
 }
 
@@ -123,6 +129,9 @@ private struct VisorHistoria: View {
     let historia: Historia
     let esMia: Bool
     let alEliminar: () -> Void
+    let indice: Int
+    let total: Int
+    let mover: (Int) -> Void
     @State private var confirmar = false
     @State private var verPersonas = false
     @State private var aviso = ""
@@ -134,49 +143,77 @@ private struct VisorHistoria: View {
     }
 
     var body: some View {
-        VStack {
-            HStack {
-                Text("@\(historia.username)").bold()
-                Spacer()
-                Menu {
-                    Button {
-                        Task { await guardar() }
-                    } label: {
-                        Label("Guardar en Fotos", systemImage: "square.and.arrow.down")
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+
+            GeometryReader { geo in
+                Group {
+                    if esVideo {
+                        VideoCompleto(reproductor: reproductor)
+                    } else {
+                        AsyncImage(url: historia.url) { imagen in
+                            imagen.resizable().scaledToFill()
+                        } placeholder: {
+                            ProgressView().tint(.white)
+                        }
                     }
-                    if esMia {
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+            }
+            .ignoresSafeArea()
+
+            // Tocar izquierda: anterior. Tocar derecha: siguiente
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { mover(-1) }
+                Color.clear.contentShape(Rectangle()).onTapGesture { mover(1) }
+            }
+
+            VStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    ForEach(0..<total, id: \.self) { i in
+                        Capsule()
+                            .fill(Color.white.opacity(i <= indice ? 1 : 0.35))
+                            .frame(height: 3)
+                    }
+                }
+                HStack {
+                    Text("@\(historia.username)").bold()
+                    Spacer()
+                    Menu {
                         Button {
-                            verPersonas = true
+                            Task { await guardar() }
                         } label: {
-                            Label("Editar privacidad", systemImage: "lock")
+                            Label("Guardar en Fotos", systemImage: "square.and.arrow.down")
                         }
-                        Button(role: .destructive) {
-                            confirmar = true
-                        } label: {
-                            Label("Eliminar historia", systemImage: "trash")
+                        if esMia {
+                            Button {
+                                verPersonas = true
+                            } label: {
+                                Label("Editar privacidad", systemImage: "lock")
+                            }
+                            Button(role: .destructive) {
+                                confirmar = true
+                            } label: {
+                                Label("Eliminar historia", systemImage: "trash")
+                            }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44)
                     }
-                } label: {
-                    Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44)
+                    Button { cerrar() } label: {
+                        Image(systemName: "xmark").font(.title2).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Cerrar")
                 }
-                Button("Cerrar") { cerrar() }
-            }
-            .padding()
-
-            if !aviso.isEmpty {
-                Text(aviso).font(.caption)
-            }
-
-            if esVideo {
-                VideoPlayer(player: reproductor)
-            } else {
-                AsyncImage(url: historia.url) { imagen in
-                    imagen.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView()
+                if !aviso.isEmpty {
+                    Text(aviso).font(.caption)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.6), radius: 3)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
         }
         .onAppear {
             if esVideo, let url = historia.url {
@@ -185,6 +222,12 @@ private struct VisorHistoria: View {
             }
         }
         .onDisappear { reproductor?.pause() }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { n in
+            if let item = n.object as? AVPlayerItem, item === reproductor?.currentItem,
+               !verPersonas, !confirmar {
+                mover(1)
+            }
+        }
         .sheet(isPresented: $verPersonas) { PrivacidadHistoria(id: historia.id) }
         .confirmationDialog("¿Eliminar esta historia?", isPresented: $confirmar, titleVisibility: .visible) {
             Button("Eliminar", role: .destructive) {
