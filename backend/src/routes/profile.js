@@ -6,7 +6,6 @@ const router = express.Router();
 
 const URL_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp)$/;
 
-// Editar mi perfil: PATCH /api/profile
 router.patch("/", requireAuth, async (req, res) => {
   try {
     const { display_name, bio, avatar_url, cover_url } = req.body || {};
@@ -54,4 +53,15 @@ router.patch("/", requireAuth, async (req, res) => {
     valores.push(req.user.id);
 
     await db.query(
-      `UPDATE users SET
+      `UPDATE users SET ${campos.join(", ")} WHERE id = $${valores.length}`,
+      valores
+    );
+
+    res.json({ saved: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo guardar el perfil." });
+  }
+});
+
+module.exports = router;
