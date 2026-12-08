@@ -4,6 +4,8 @@ import ImageIO
 // Muestra fotos normales y GIF animados
 struct AvatarAnimado: View {
     let url: URL?
+    var maxPixel: Int = 400
+    var icono: Bool = true
     @State private var imagen: UIImage?
 
     var body: some View {
@@ -11,9 +13,11 @@ struct AvatarAnimado: View {
             if let imagen {
                 VistaImagen(imagen: imagen)
             } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .foregroundStyle(.gray)
+                if icono {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .foregroundStyle(.gray)
+                }
             }
         }
         .task(id: url) {
@@ -32,7 +36,7 @@ struct AvatarAnimado: View {
         let opciones = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 400
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
         ] as CFDictionary
         var cuadros: [UIImage] = []
         var duracion = 0.0
