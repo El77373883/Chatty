@@ -2,11 +2,13 @@
 import SwiftUI
 
 struct AuthView: View {
+    @EnvironmentObject private var store: ChattyStore
+
     @State private var email = ""
     @State private var password = ""
+    @State private var nombre = ""
+    @State private var usuario = ""
     @State private var isRegisterMode = false
-    @State private var isSubmitting = false
-    @State private var statusMessage: String?
 
     private var bubbleGradient: LinearGradient {
         LinearGradient(
@@ -47,41 +49,64 @@ struct AuthView: View {
                 .ignoresSafeArea()
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 20) {
-                    Spacer(minLength: 24)
+                VStack(spacing: 14) {
+                    Spacer(minLength: 10)
 
-                    // Ícono superior de burbujas sin recorte y compatible con iOS 16
                     ZStack {
                         bubbleGradient
-                            .frame(width: 48, height: 48)
-                            .mask(
-                                Image(systemName: "bubble.left.fill")
-                                    .font(.system(size: 38))
-                            )
-                            .offset(x: -14, y: -4)
-
-                        secondaryBubbleGradient
                             .frame(width: 44, height: 44)
                             .mask(
-                                Image(systemName: "bubble.right.fill")
+                                Image(systemName: "bubble.left.fill")
                                     .font(.system(size: 34))
                             )
-                            .offset(x: 16, y: 6)
-                    }
-                    .frame(height: 64)
-                    .padding(.top, 12)
+                            .offset(x: -13, y: -3)
 
-                    VStack(spacing: 8) {
+                        secondaryBubbleGradient
+                            .frame(width: 40, height: 40)
+                            .mask(
+                                Image(systemName: "bubble.right.fill")
+                                    .font(.system(size: 30))
+                            )
+                            .offset(x: 15, y: 5)
+                    }
+                    .frame(height: 56)
+
+                    VStack(spacing: 6) {
                         Text("Chatty")
-                            .font(.system(size: 36, weight: .bold))
+                            .font(.system(size: 34, weight: .bold))
                             .foregroundColor(.black)
 
                         Text("Conecta con el mundo.")
-                            .font(.system(size: 16, weight: .regular))
+                            .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(white: 0.45))
                     }
 
-                    VStack(spacing: 14) {
+                    VStack(spacing: 12) {
+                        if isRegisterMode {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person")
+                                    .foregroundColor(Color(white: 0.50))
+                                TextField("Nombre completo", text: $nombre)
+                                    .autocorrectionDisabled(true)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background(Color(white: 0.95))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                            HStack(spacing: 12) {
+                                Image(systemName: "at")
+                                    .foregroundColor(Color(white: 0.50))
+                                TextField("Usuario", text: $usuario)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled(true)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background(Color(white: 0.95))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+
                         HStack(spacing: 12) {
                             Image(systemName: "envelope")
                                 .foregroundColor(Color(white: 0.50))
@@ -91,7 +116,7 @@ struct AuthView: View {
                                 .autocorrectionDisabled(true)
                         }
                         .padding(.horizontal, 16)
-                        .frame(height: 54)
+                        .frame(height: 50)
                         .background(Color(white: 0.95))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
@@ -101,17 +126,19 @@ struct AuthView: View {
                             SecureField("Contraseña", text: $password)
                         }
                         .padding(.horizontal, 16)
-                        .frame(height: 54)
+                        .frame(height: 50)
                         .background(Color(white: 0.95))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 4)
 
                     Button {
-                        handleSubmit()
+                        Task {
+                            await enviarFormulario()
+                        }
                     } label: {
                         HStack(spacing: 8) {
-                            if isSubmitting {
+                            if store.cargando {
                                 ProgressView()
                                     .tint(.white)
                             }
@@ -120,23 +147,23 @@ struct AuthView: View {
                                 .foregroundColor(.white)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 54)
+                        .frame(height: 52)
                         .background(buttonGradient)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .disabled(isSubmitting)
+                    .disabled(store.cargando)
                     .padding(.top, 4)
 
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(.system(size: 14))
-                            .foregroundColor(Color(red: 0.35, green: 0.25, blue: 0.85))
+                    if let error = store.mensajeError, !error.isEmpty {
+                        Text(error)
+                            .font(.system(size: 13))
+                            .foregroundColor(.red)
                             .multilineTextAlignment(.center)
                     }
 
                     Button {
                         isRegisterMode.toggle()
-                        statusMessage = nil
+                        store.mensajeError = nil
                     } label: {
                         if isRegisterMode {
                             Text("¿Ya tienes cuenta? ")
@@ -153,9 +180,9 @@ struct AuthView: View {
                         }
                     }
                     .font(.system(size: 15))
-                    .padding(.top, 6)
+                    .padding(.top, 4)
 
-                    Spacer(minLength: 24)
+                    Spacer(minLength: 10)
                 }
                 .padding(.horizontal, 24)
                 .frame(maxWidth: 440)
@@ -164,27 +191,31 @@ struct AuthView: View {
         }
     }
 
-    private func handleSubmit() {
-        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedEmail.isEmpty, !password.isEmpty else {
-            statusMessage = "Completa tu correo electrónico y contraseña."
+    private func enviarFormulario() async {
+        let correoLimpio = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !correoLimpio.isEmpty, !password.isEmpty else {
+            store.mensajeError = "Completa tu correo electrónico y contraseña."
             return
         }
 
-        isSubmitting = true
-        statusMessage = nil
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            isSubmitting = false
-            statusMessage = isRegisterMode
-                ? "Listo para registrar a \(trimmedEmail)"
-                : "Listo para iniciar sesión con \(trimmedEmail)"
+        if isRegisterMode {
+            let nombreLimpio = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+            let usuarioLimpio = usuario.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !nombreLimpio.isEmpty, !usuarioLimpio.isEmpty else {
+                store.mensajeError = "Completa tu nombre y usuario."
+                return
+            }
+            await store.registrar(
+                nombre: nombreLimpio,
+                usuario: usuarioLimpio,
+                correo: correoLimpio,
+                password: password
+            )
+        } else {
+            await store.iniciarSesion(
+                correo: correoLimpio,
+                password: password
+            )
         }
-    }
-}
-
-struct AuthView_Previews: PreviewProvider {
-    static var previews: some View {
-        AuthView()
     }
 }
