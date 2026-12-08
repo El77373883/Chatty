@@ -67,6 +67,8 @@ router.get("/:username", requireAuth, async (req, res) => {
         u.bio,
         u.is_private,
         u.created_at,
+        u.is_verified,
+        u.is_admin,
         u.lives_in,
         u.hometown,
         u.moved_from,
