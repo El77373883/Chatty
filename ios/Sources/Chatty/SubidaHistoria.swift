@@ -7,7 +7,7 @@ struct SubidaHistoria: View {
     @State private var mensaje = ""
 
     var body: some View {
-        Text(mensaje)
+        AnimacionSubida(mensaje: mensaje)
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal)
