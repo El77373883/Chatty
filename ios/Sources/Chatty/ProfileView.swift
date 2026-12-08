@@ -35,6 +35,12 @@ private struct DatosActuales: Decodable {
     struct Datos: Decodable {
         let bio: String?
         let cover_url: String?
+        let lives_in: String?
+        let hometown: String?
+        let moved_from: String?
+        let relationship: String?
+        let studies: String?
+        let works_at: String?
     }
     let user: Datos
 }
@@ -44,6 +50,12 @@ private struct EditarPerfil: View {
     @Environment(\.dismiss) private var cerrar
     @State private var nombre = ""
     @State private var bio = ""
+    @State private var viveEn = ""
+    @State private var deDonde = ""
+    @State private var seMudoDe = ""
+    @State private var relacion = ""
+    @State private var estudia = ""
+    @State private var trabaja = ""
     @State private var item: PhotosPickerItem?
     @State private var foto: UIImage?
     @State private var gif: Data?
@@ -82,6 +94,22 @@ private struct EditarPerfil: View {
                 Section("Datos") {
                     TextField("Nombre", text: $nombre)
                     TextField("Biografía (máx. 160)", text: $bio, axis: .vertical)
+                }
+
+                Section("Información personal") {
+                    TextField("Vive en (ciudad)", text: $viveEn)
+                    TextField("De dónde eres", text: $deDonde)
+                    TextField("Te mudaste de", text: $seMudoDe)
+                    Picker("Relación", selection: $relacion) {
+                        Text("Sin especificar").tag("")
+                        Text("Soltero/a").tag("Soltero/a")
+                        Text("En una relación").tag("En una relación")
+                        Text("Comprometido/a").tag("Comprometido/a")
+                        Text("Casado/a").tag("Casado/a")
+                        Text("Es complicado").tag("Es complicado")
+                    }
+                    TextField("Estudia (escuela o carrera)", text: $estudia)
+                    TextField("Trabaja en", text: $trabaja)
                 }
 
                 if !aviso.isEmpty {
@@ -279,6 +307,12 @@ private struct EditarPerfil: View {
             let datos = try JSONDecoder().decode(DatosActuales.self, from: d)
             bio = datos.user.bio ?? ""
             portadaActual = datos.user.cover_url
+            viveEn = datos.user.lives_in ?? ""
+            deDonde = datos.user.hometown ?? ""
+            seMudoDe = datos.user.moved_from ?? ""
+            relacion = datos.user.relationship ?? ""
+            estudia = datos.user.studies ?? ""
+            trabaja = datos.user.works_at ?? ""
         } catch {
             aviso = "No se pudo cargar tu perfil."
         }
@@ -295,7 +329,11 @@ private struct EditarPerfil: View {
             if !terminado { guardando = false }
         }
         do {
-            var cambios: [String: String] = ["display_name": nombre, "bio": bio]
+            var cambios: [String: String] = [
+                "display_name": nombre, "bio": bio,
+                "lives_in": viveEn, "hometown": deDonde, "moved_from": seMudoDe,
+                "relationship": relacion, "studies": estudia, "works_at": trabaja
+            ]
             var nuevaFoto: String?
 
             if let gif, gif.count > 8_000_000 {
