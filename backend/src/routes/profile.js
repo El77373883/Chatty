@@ -2,7 +2,49 @@ const express = require("express");
 const db = require("../db");
 const { requireAuth } = require("../middleware/auth");
 
+const path = require("path");
+const fs = require("fs");
+const { execFile } = require("child_process");
+
 const router = express.Router();
+
+const uploadDir = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
+
+// Reduce un GIF (tamaño, cuadros por segundo y colores) para que cargue rápido.
+// Reemplaza el archivo con el mismo nombre; si algo falla, deja el original.
+function optimizarGif(url, ancho, fps) {
+  return new Promise((resolve) => {
+    if (typeof url !== "string" || !url.endsWith(".gif")) return resolve();
+
+    const original = path.join(uploadDir, path.basename(url));
+    const temporal = original.replace(/\.gif$/, "-opt.gif");
+    const filtro =
+      `fps=${fps},scale='min(${ancho},iw)':-2:flags=lanczos,split[a][b];` +
+      `[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
+
+    execFile(
+      "ffmpeg",
+      ["-y", "-v", "error", "-i", original, "-vf", filtro, "-loop", "0", temporal],
+      { timeout: 45000 },
+      (error) => {
+        if (error) {
+          fs.unlink(temporal, () => {});
+          return resolve();
+        }
+        try {
+          if (fs.statSync(temporal).size < fs.statSync(original).size) {
+            fs.renameSync(temporal, original);
+          } else {
+            fs.unlinkSync(temporal);
+          }
+        } catch (e) {
+          fs.unlink(temporal, () => {});
+        }
+        resolve();
+      }
+    );
+  });
+}
 
 const URL_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp)$/;
 const PORTADA_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp|mp4)$/;
@@ -50,6 +92,10 @@ router.patch("/", requireAuth, async (req, res) => {
     if (!campos.length) {
       return res.status(400).json({ error: "No hay cambios para guardar." });
     }
+
+    // Optimizar los GIF nuevos antes de guardarlos
+    await optimizarGif(avatar_url, 400, 12);
+    await optimizarGif(cover_url, 720, 15);
 
     valores.push(req.user.id);
 
