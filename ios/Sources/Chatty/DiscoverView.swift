@@ -6,6 +6,8 @@ private struct UsuarioHallado: Decodable, Identifiable {
     let display_name: String
     let avatar_url: String?
     let lives_in: String?
+    let is_verified: Bool?
+    let is_admin: Bool?
 }
 
 private struct RespuestaBusqueda: Decodable {
@@ -34,7 +36,11 @@ struct DiscoverView: View {
                             .clipShape(Circle())
 
                             VStack(alignment: .leading) {
-                                Text(u.display_name).bold()
+                                HStack(spacing: 5) {
+                                    Text(u.display_name).bold()
+                                    if u.is_verified == true { InsigniaVerificado(tamano: 15) }
+                                    if u.is_admin == true { EtiquetaAdmin() }
+                                }
                                 Text("@\(u.username)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
