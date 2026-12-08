@@ -8,6 +8,8 @@ private struct DatosPerfil: Decodable {
     let cover_url: String?
     let bio: String?
     let created_at: String?
+    let is_verified: Bool?
+    let is_admin: Bool?
     let lives_in: String?
     let hometown: String?
     let moved_from: String?
@@ -74,7 +76,11 @@ struct PerfilUsuario: View {
     }
 
     @ViewBuilder private func contenido(_ d: DatosPerfil) -> some View {
-        Text(d.display_name).font(.title.bold())
+        HStack(spacing: 6) {
+            Text(d.display_name).font(.title.bold())
+            if d.is_verified == true { InsigniaVerificado(tamano: 22) }
+        }
+        if d.is_admin == true { EtiquetaAdmin() }
         Text("@\(d.username)").foregroundStyle(.secondary)
         Text("**\(d.followers_count)** seguidores · **\(d.following_count)** seguidos · **\(d.posts_count)** publicaciones")
             .font(.subheadline)
