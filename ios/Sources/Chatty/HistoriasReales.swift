@@ -77,6 +77,7 @@ private struct VisorHistoria: View {
     let esMia: Bool
     let alEliminar: () -> Void
     @State private var confirmar = false
+    @State private var verPersonas = false
     @State private var aviso = ""
     @Environment(\.dismiss) private var cerrar
     @State private var reproductor: AVPlayer?
@@ -101,6 +102,16 @@ private struct VisorHistoria: View {
                             Task { await cambiarPrivacidad("todos") }
                         } label: {
                             Label("Privacidad: todos", systemImage: "globe")
+                        }
+                        Button {
+                            Task { await cambiarPrivacidad("amigos") }
+                        } label: {
+                            Label("Privacidad: mejores amigos", systemImage: "star")
+                        }
+                        Button {
+                            verPersonas = true
+                        } label: {
+                            Label("Elegir amigos u ocultar", systemImage: "person.2")
                         }
                         Button {
                             Task { await cambiarPrivacidad("solo_yo") }
@@ -142,6 +153,7 @@ private struct VisorHistoria: View {
             }
         }
         .onDisappear { reproductor?.pause() }
+        .sheet(isPresented: $verPersonas) { PersonasHistoria() }
         .confirmationDialog("¿Eliminar esta historia?", isPresented: $confirmar, titleVisibility: .visible) {
             Button("Eliminar", role: .destructive) {
                 Task { await eliminar() }
@@ -162,7 +174,7 @@ private struct VisorHistoria: View {
                 aviso = "No se pudo cambiar la privacidad"
                 return
             }
-            aviso = valor == "todos" ? "Visible para todos los permitidos" : "Ahora solo tú la ves"
+            aviso = "Privacidad guardada"
         } catch {
             aviso = "No se pudo cambiar la privacidad"
         }
