@@ -97,6 +97,16 @@ private struct VisorHistoria: View {
                         Label("Guardar en Fotos", systemImage: "square.and.arrow.down")
                     }
                     if esMia {
+                        Button {
+                            Task { await cambiarPrivacidad("todos") }
+                        } label: {
+                            Label("Privacidad: todos", systemImage: "globe")
+                        }
+                        Button {
+                            Task { await cambiarPrivacidad("solo_yo") }
+                        } label: {
+                            Label("Privacidad: solo yo", systemImage: "lock")
+                        }
                         Button(role: .destructive) {
                             confirmar = true
                         } label: {
@@ -136,6 +146,25 @@ private struct VisorHistoria: View {
             Button("Eliminar", role: .destructive) {
                 Task { await eliminar() }
             }
+        }
+    }
+
+    private func cambiarPrivacidad(_ valor: String) async {
+        guard let token = UserDefaults.standard.string(forKey: "chatty_token") else { return }
+        var peticion = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent("api/stories/\(historia.id)"))
+        peticion.httpMethod = "PATCH"
+        peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            peticion.httpBody = try JSONSerialization.data(withJSONObject: ["audience": valor])
+            let (_, respuesta) = try await URLSession.shared.data(for: peticion)
+            guard (respuesta as? HTTPURLResponse)?.statusCode == 200 else {
+                aviso = "No se pudo cambiar la privacidad"
+                return
+            }
+            aviso = valor == "todos" ? "Visible para todos los permitidos" : "Ahora solo tú la ves"
+        } catch {
+            aviso = "No se pudo cambiar la privacidad"
         }
     }
 
