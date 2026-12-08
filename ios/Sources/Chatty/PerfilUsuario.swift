@@ -30,6 +30,7 @@ private func direccion(_ ruta: String?) -> URL? {
 
 struct PerfilUsuario: View {
     let usuario: String
+    var esPropio: Bool = false
     @State private var datos: DatosPerfil?
     @State private var posts: [PostPerfil] = []
     @State private var soloFotos = false
@@ -42,13 +43,7 @@ struct PerfilUsuario: View {
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .frame(height: 170)
 
-                AsyncImage(url: direccion(datos?.avatar_url)) { imagen in
-                    imagen.resizable().scaledToFill()
-                } placeholder: {
-                    Image(systemName: "person.circle.fill")
-                        .resizable()
-                        .foregroundStyle(.gray)
-                }
+                AvatarAnimado(url: direccion(datos?.avatar_url))
                 .frame(width: 150, height: 150)
                 .background(Color(uiColor: .systemBackground))
                 .clipShape(Circle())
@@ -76,17 +71,19 @@ struct PerfilUsuario: View {
             Text(bio).multilineTextAlignment(.center)
         }
 
-        Button {
-            Task { await seguir(d) }
-        } label: {
-            Label(d.is_following ? "Siguiendo" : d.is_requested ? "Solicitado" : "Seguir",
-                  systemImage: d.is_following ? "person.fill.checkmark" : "person.badge.plus")
-                .bold()
-                .frame(maxWidth: .infinity)
+        if !esPropio {
+            Button {
+                Task { await seguir(d) }
+            } label: {
+                Label(d.is_following ? "Siguiendo" : d.is_requested ? "Solicitado" : "Seguir",
+                      systemImage: d.is_following ? "person.fill.checkmark" : "person.badge.plus")
+                    .bold()
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.horizontal)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .padding(.horizontal)
 
         Picker("Ver", selection: $soloFotos) {
             Text("Todo").tag(false)
