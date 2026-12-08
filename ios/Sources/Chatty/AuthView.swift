@@ -8,6 +8,39 @@ struct AuthView: View {
     @State private var isSubmitting = false
     @State private var statusMessage: String?
 
+    private var bubbleGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(red: 0.42, green: 0.25, blue: 0.92),
+                Color(red: 0.24, green: 0.56, blue: 0.98)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var secondaryBubbleGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(red: 0.30, green: 0.45, blue: 0.96),
+                Color(red: 0.20, green: 0.72, blue: 0.98)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var buttonGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(red: 0.43, green: 0.24, blue: 0.92),
+                Color(red: 0.25, green: 0.56, blue: 0.98)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
     var body: some View {
         ZStack {
             Color.white
@@ -17,27 +50,21 @@ struct AuthView: View {
                 VStack(spacing: 20) {
                     Spacer(minLength: 24)
 
-                    // Ícono superior de burbujas sin recorte
+                    // Ícono superior de burbujas sin recorte y compatible con iOS 16
                     ZStack {
-                        Image(systemName: "bubble.left.fill")
-                            .font(.system(size: 38))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [Color(red: 0.42, green: 0.25, blue: 0.92), Color(red: 0.24, green: 0.56, blue: 0.98)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
+                        bubbleGradient
+                            .frame(width: 48, height: 48)
+                            .mask(
+                                Image(systemName: "bubble.left.fill")
+                                    .font(.system(size: 38))
                             )
                             .offset(x: -14, y: -4)
 
-                        Image(systemName: "bubble.right.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [Color(red: 0.30, green: 0.45, blue: 0.96), Color(red: 0.20, green: 0.72, blue: 0.98)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
+                        secondaryBubbleGradient
+                            .frame(width: 44, height: 44)
+                            .mask(
+                                Image(systemName: "bubble.right.fill")
+                                    .font(.system(size: 34))
                             )
                             .offset(x: 16, y: 6)
                     }
@@ -94,13 +121,7 @@ struct AuthView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 54)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(red: 0.43, green: 0.24, blue: 0.92), Color(red: 0.25, green: 0.56, blue: 0.98)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .background(buttonGradient)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .disabled(isSubmitting)
