@@ -14,7 +14,7 @@ router.get("/", requireAuth, async (req, res) => {
       .replace(/[\\%_]/g, "\\$&");
 
     const result = await db.query(
-      `SELECT id, username, display_name, avatar_url, lives_in
+      `SELECT id, username, display_name, avatar_url, lives_in, is_verified, is_admin
        FROM users
        WHERE id <> $1
        AND (username ILIKE $2 OR display_name ILIKE $2)
