@@ -68,6 +68,7 @@ router.get("/:username", requireAuth, async (req, res) => {
         u.is_private,
         u.created_at,
         u.is_verified,
+        (CASE WHEN u.plaque_enabled THEN u.active_plaque END) AS plaque,
         u.is_admin,
         u.lives_in,
         u.hometown,
