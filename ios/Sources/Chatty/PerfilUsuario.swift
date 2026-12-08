@@ -62,20 +62,7 @@ struct PerfilUsuario: View {
     }
 
     private var portada: some View {
-        LinearGradient(colors: [.purple, .blue, .pink],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-            .frame(height: 170)
-            .frame(maxWidth: .infinity)
-            .overlay {
-                if let url = direccion(datos?.cover_url) {
-                    AsyncImage(url: url) { fase in
-                        if let imagen = fase.image {
-                            imagen.resizable().scaledToFill()
-                        }
-                    }
-                }
-            }
-            .clipped()
+        PortadaView(url: direccion(datos?.cover_url))
     }
 
     @ViewBuilder private func contenido(_ d: DatosPerfil) -> some View {
