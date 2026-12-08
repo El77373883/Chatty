@@ -11,6 +11,30 @@ const uploadDir = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
 const MAX_VIDEO_SEGUNDOS = 60;
 const EXTENSIONES_VIDEO = new Set([".mp4", ".mov"]);
 
+// Quién puede ver una historia ($1 = usuario que mira)
+const PUEDE_VER = `
+         u.id = $1
+         OR (
+           NOT EXISTS(
+             SELECT 1 FROM story_people sp
+             WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.hidden
+           )
+           AND (
+             s.audience = 'todos'
+             OR (s.audience = 'amigos' AND EXISTS(
+               SELECT 1 FROM story_people sp
+               WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.close_friend
+             ))
+           )
+           AND (
+             u.is_private = FALSE
+             OR EXISTS(
+               SELECT 1 FROM follows f
+               WHERE f.follower_id = $1 AND f.following_id = u.id
+             )
+           )
+         )`;
+
 function duracionVideo(rutaArchivo) {
   return new Promise((resolve, reject) => {
     execFile(
@@ -87,27 +111,7 @@ router.get("/", requireAuth, async (req, res) => {
        JOIN users u ON u.id = s.user_id
        WHERE s.expires_at > NOW()
        AND (
-         u.id = $1
-         OR (
-           NOT EXISTS(
-             SELECT 1 FROM story_people sp
-             WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.hidden
-           )
-           AND (
-             s.audience = 'todos'
-             OR (s.audience = 'amigos' AND EXISTS(
-               SELECT 1 FROM story_people sp
-               WHERE sp.owner_id = u.id AND sp.person_id = $1 AND sp.close_friend
-             ))
-           )
-           AND (
-             u.is_private = FALSE
-             OR EXISTS(
-               SELECT 1 FROM follows f
-               WHERE f.follower_id = $1 AND f.following_id = u.id
-             )
-           )
-         )
+${PUEDE_VER}
        )
        ORDER BY s.created_at DESC
        LIMIT 100`,
@@ -190,6 +194,44 @@ router.put("/personas/:id", requireAuth, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo guardar." });
+  }
+});
+
+// Registrar que vi una historia
+router.post("/:id/view", requireAuth, async (req, res) => {
+  try {
+    await db.query(
+      `INSERT INTO story_views (story_id, viewer_id)
+       SELECT s.id, $1 FROM stories s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.id = $2 AND s.expires_at > NOW() AND u.id <> $1
+       AND (${PUEDE_VER})
+       ON CONFLICT DO NOTHING`,
+      [req.user.id, req.params.id]
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo registrar la vista." });
+  }
+});
+
+// Quién vio mi historia (solo el dueño)
+router.get("/:id/views", requireAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT u.id, u.username, v.viewed_at
+       FROM story_views v
+       JOIN stories s ON s.id = v.story_id
+       JOIN users u ON u.id = v.viewer_id
+       WHERE s.id = $1 AND s.user_id = $2
+       ORDER BY v.viewed_at DESC`,
+      [req.params.id, req.user.id]
+    );
+    res.json({ views: result.rows });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudieron cargar las vistas." });
   }
 });
 
