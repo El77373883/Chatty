@@ -1,12 +1,18 @@
-
-
 import Foundation
 import SwiftUI
 import Combine
 
 @MainActor
 final class ChattyStore: ObservableObject {
-    @Published var usuario: Usuario?
+    @Published var usuario: Usuario? {
+        didSet {
+            if let usuario, let datos = try? JSONEncoder().encode(usuario) {
+                UserDefaults.standard.set(datos, forKey: "chatty_usuario")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "chatty_usuario")
+            }
+        }
+    }
     @Published var publicaciones: [Publicacion] = []
     @Published var cargando = false
     @Published var mensajeError: String?
@@ -37,6 +43,11 @@ final class ChattyStore: ObservableObject {
 
     init() {
         tema = UserDefaults.standard.string(forKey: themeKey) ?? "Sistema"
+
+        // Recuperar la sesión guardada
+        if let datos = UserDefaults.standard.data(forKey: "chatty_usuario") {
+            usuario = try? JSONDecoder().decode(Usuario.self, from: datos)
+        }
     }
 
     func cambiarTema(_ nuevoTema: String) {
@@ -103,9 +114,7 @@ final class ChattyStore: ObservableObject {
         guard let token else { return }
 
         do {
-            let respuesta = try await APIClient.shared.publicaciones(
-                token: token
-            )
+            let respuesta = try await APIClient.shared.publicaciones(token: token)
             publicaciones = respuesta.posts
         } catch {
             mensajeError = error.localizedDescription
@@ -116,10 +125,7 @@ final class ChattyStore: ObservableObject {
         guard let token else { return }
 
         do {
-            let nueva = try await APIClient.shared.crearPublicacion(
-                texto: texto,
-                token: token
-            )
+            let nueva = try await APIClient.shared.crearPublicacion(texto: texto, token: token)
             publicaciones.insert(nueva, at: 0)
         } catch {
             mensajeError = error.localizedDescription
@@ -142,7 +148,6 @@ final class ChattyStore: ObservableObject {
                 usuario: nombreUsuario,
                 token: token
             )
-
             cuentaPrivada = respuesta.user.is_private
         } catch {
             mensajeError = error.localizedDescription
@@ -159,11 +164,7 @@ final class ChattyStore: ObservableObject {
         defer { cargandoPrivacidad = false }
 
         do {
-            let respuesta = try await APIClient.shared.cambiarPrivacidad(
-                privada: privada,
-                token: token
-            )
-
+            let respuesta = try await APIClient.shared.cambiarPrivacidad(privada: privada, token: token)
             cuentaPrivada = respuesta.user.is_private
         } catch {
             cuentaPrivada = valorAnterior
@@ -177,10 +178,7 @@ final class ChattyStore: ObservableObject {
         guard let token else { return }
 
         do {
-            let respuesta = try await APIClient.shared.solicitudesSeguimiento(
-                token: token
-            )
-
+            let respuesta = try await APIClient.shared.solicitudesSeguimiento(token: token)
             solicitudesSeguimiento = respuesta.requests
         } catch {
             mensajeError = error.localizedDescription
@@ -191,14 +189,8 @@ final class ChattyStore: ObservableObject {
         guard let token else { return }
 
         do {
-            _ = try await APIClient.shared.aceptarSolicitud(
-                id: solicitud.id,
-                token: token
-            )
-
-            solicitudesSeguimiento.removeAll {
-                $0.id == solicitud.id
-            }
+            _ = try await APIClient.shared.aceptarSolicitud(id: solicitud.id, token: token)
+            solicitudesSeguimiento.removeAll { $0.id == solicitud.id }
         } catch {
             mensajeError = error.localizedDescription
         }
@@ -208,14 +200,8 @@ final class ChattyStore: ObservableObject {
         guard let token else { return }
 
         do {
-            _ = try await APIClient.shared.rechazarSolicitud(
-                id: solicitud.id,
-                token: token
-            )
-
-            solicitudesSeguimiento.removeAll {
-                $0.id == solicitud.id
-            }
+            _ = try await APIClient.shared.rechazarSolicitud(id: solicitud.id, token: token)
+            solicitudesSeguimiento.removeAll { $0.id == solicitud.id }
         } catch {
             mensajeError = error.localizedDescription
         }
