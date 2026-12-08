@@ -91,16 +91,28 @@ struct PerfilUsuario: View {
         detalles(d)
 
         if !esPropio {
-            Button {
-                Task { await seguir(d) }
-            } label: {
-                Label(d.is_following ? "Siguiendo" : d.is_requested ? "Solicitado" : "Seguir",
-                      systemImage: d.is_following ? "person.fill.checkmark" : "person.badge.plus")
-                    .bold()
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                Button {
+                    Task { await seguir(d) }
+                } label: {
+                    Label(d.is_following ? "Siguiendo" : d.is_requested ? "Solicitado" : "Seguir",
+                          systemImage: d.is_following ? "person.fill.checkmark" : "person.badge.plus")
+                        .bold()
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                NavigationLink {
+                    ChatView(usuarioId: d.id, nombre: d.display_name)
+                } label: {
+                    Label("Mensaje", systemImage: "bubble.left.fill")
+                        .bold()
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .padding(.horizontal)
         }
 
