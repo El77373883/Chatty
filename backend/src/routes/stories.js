@@ -15,12 +15,8 @@ function duracionVideo(rutaArchivo) {
   return new Promise((resolve, reject) => {
     execFile(
       "ffprobe",
-      [
-        "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        rutaArchivo
-      ],
+      ["-v", "error", "-show_entries", "format=duration",
+       "-of", "default=noprint_wrappers=1:nokey=1", rutaArchivo],
       { timeout: 15000 },
       (error, stdout) => {
         if (error) return reject(error);
@@ -50,11 +46,8 @@ router.post("/", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "El archivo no existe." });
     }
 
-    const extension = path.extname(nombre).toLowerCase();
-
-    if (EXTENSIONES_VIDEO.has(extension)) {
+    if (EXTENSIONES_VIDEO.has(path.extname(nombre).toLowerCase())) {
       let segundos;
-
       try {
         segundos = await duracionVideo(ruta);
       } catch (error) {
@@ -84,24 +77,64 @@ router.post("/", requireAuth, async (req, res) => {
   }
 });
 
-// Consultar historias vigentes
+// Historias vigentes que este usuario tiene permiso de ver
 router.get("/", requireAuth, async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT s.id, s.media_url, s.created_at, s.expires_at,
+      `SELECT s.id, s.media_url, s.created_at, s.expires_at, s.audience,
               u.id AS user_id, u.username, u.display_name, u.avatar_url
        FROM stories s
        JOIN users u ON u.id = s.user_id
        WHERE s.expires_at > NOW()
+       AND (
+         u.id = $1
+         OR (
+           s.audience = 'todos'
+           AND (
+             u.is_private = FALSE
+             OR EXISTS(
+               SELECT 1 FROM follows f
+               WHERE f.follower_id = $1 AND f.following_id = u.id
+             )
+           )
+         )
+       )
        ORDER BY s.created_at DESC
        LIMIT 100`,
-      []
+      [req.user.id]
     );
 
     res.json({ stories: result.rows });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudieron cargar las historias." });
+  }
+});
+
+// Cambiar quién ve una historia propia: "todos" o "solo_yo"
+router.patch("/:id", requireAuth, async (req, res) => {
+  try {
+    const { audience } = req.body;
+
+    if (!["todos", "solo_yo"].includes(audience)) {
+      return res.status(400).json({ error: "Privacidad no válida." });
+    }
+
+    const result = await db.query(
+      `UPDATE stories SET audience = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, audience`,
+      [audience, req.params.id, req.user.id]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Historia no encontrada." });
+    }
+
+    res.json({ story: result.rows[0] });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo cambiar la privacidad." });
   }
 });
 
