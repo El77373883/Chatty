@@ -10,6 +10,14 @@ private struct MensajeChat: Decodable, Identifiable {
 private struct RespuestaMensajes: Decodable { let messages: [MensajeChat] }
 private struct RespuestaConversacion: Decodable { let conversation_id: String }
 
+private struct InsigniasPerfil: Decodable {
+    struct Datos: Decodable {
+        let is_verified: Bool?
+        let is_admin: Bool?
+    }
+    let user: Datos
+}
+
 // Chat privado con otra persona
 struct ChatView: View {
     @EnvironmentObject var store: ChattyStore
@@ -25,6 +33,8 @@ struct ChatView: View {
     @State private var texto = ""
     @State private var aviso = ""
     @State private var enviando = false
+    @State private var esVerificado = false
+    @State private var esAdmin = false
 
     private var yo: String { store.usuario?.id.uuidString.lowercased() ?? "" }
 
@@ -93,8 +103,8 @@ struct ChatView: View {
                         .clipShape(Circle())
 
                         Text(nombre).font(.headline).lineLimit(1)
-                        if verificado { InsigniaVerificado(tamano: 15) }
-                        if admin { EtiquetaAdmin() }
+                        if verificado || esVerificado { InsigniaVerificado(tamano: 15) }
+                        if admin || esAdmin { EtiquetaAdmin() }
                     }
                 }
                 .buttonStyle(.plain)
@@ -102,6 +112,7 @@ struct ChatView: View {
             }
         }
         .task { await abrir() }
+        .task { await cargarInsignias() }
         .task(id: conversacion) {
             // Revisa mensajes nuevos cada 3 segundos mientras la pantalla está abierta
             while !Task.isCancelled, conversacion != nil {
@@ -157,6 +168,18 @@ struct ChatView: View {
             p.httpBody = try? JSONSerialization.data(withJSONObject: cuerpo)
         }
         return p
+    }
+
+    // Pide la palomita y la etiqueta directo al perfil, así salen siempre
+    private func cargarInsignias() async {
+        guard !username.isEmpty else { return }
+        do {
+            let (d, r) = try await URLSession.shared.data(for: peticion("api/users/\(username)"))
+            guard (r as? HTTPURLResponse)?.statusCode == 200 else { return }
+            let datos = try JSONDecoder().decode(InsigniasPerfil.self, from: d).user
+            esVerificado = datos.is_verified == true
+            esAdmin = datos.is_admin == true
+        } catch {}
     }
 
     private func abrir() async {
