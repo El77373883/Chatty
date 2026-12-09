@@ -43,6 +43,11 @@ private struct Conversacion: Decodable, Identifiable {
     let last_message_at: String?
     let is_verified: Bool?
     let is_admin: Bool?
+    let plaque: String?
+    let online: Bool?
+    let presence_status: String?
+    let status_text: String?
+    let last_seen_at: String?
 }
 
 private struct RespuestaConversaciones: Decodable { let conversations: [Conversacion] }
@@ -102,6 +107,13 @@ struct BandejaMensajes: View {
 
                         ForEach(conversaciones) { c in
                             fila(c)
+                                .listRowBackground(
+                                    Group {
+                                        if let p = c.plaque {
+                                            FondoPlaca(id: p).padding(.vertical, 2)
+                                        }
+                                    }
+                                )
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { porEliminar = c } label: {
                                         Label("Eliminar", systemImage: "trash")
@@ -220,6 +232,15 @@ struct BandejaMensajes: View {
                 .frame(width: 54, height: 54)
                 .background(Color.gray.opacity(0.2))
                 .clipShape(Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    let p = Presencia(online: c.online, estado: c.presence_status,
+                                      texto: c.status_text, ultimaVez: c.last_seen_at)
+                    if p.online {
+                        Circle().fill(p.color)
+                            .frame(width: 15, height: 15)
+                            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2.5))
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
