@@ -49,9 +49,29 @@ function optimizarGif(url, ancho, fps) {
 const URL_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp)$/;
 const PORTADA_VALIDA = /^\/uploads\/[\w-]+\.(jpg|jpeg|png|gif|webp|mp4)$/;
 
+const DIAS_ESPERA = 30;
+const MS_DIA = 24 * 60 * 60 * 1000;
+
+// Días que faltan para poder cambiar de nuevo (0 = ya se puede)
+function diasRestantes(fecha) {
+  if (!fecha) return 0;
+  const faltan = DIAS_ESPERA * MS_DIA - (Date.now() - new Date(fecha).getTime());
+  return faltan > 0 ? Math.ceil(faltan / MS_DIA) : 0;
+}
+
 router.patch("/", requireAuth, async (req, res) => {
   try {
-    const { display_name, bio, avatar_url, cover_url } = req.body || {};
+    const { display_name, bio, avatar_url, cover_url, username } = req.body || {};
+
+    const actual = await db.query(
+      `SELECT display_name, username, name_changed_at, username_changed_at
+       FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+    if (!actual.rowCount) {
+      return res.status(404).json({ error: "Cuenta no encontrada." });
+    }
+    const yo = actual.rows[0];
     const CAMPOS_EXTRA = ["lives_in", "hometown", "moved_from", "relationship", "studies", "works_at"];
 
     const campos = [];
@@ -66,7 +86,43 @@ router.patch("/", requireAuth, async (req, res) => {
       if (!nombre || nombre.length > 60) {
         return res.status(400).json({ error: "Revisa el nombre." });
       }
-      agregar("display_name", nombre);
+      // Solo cuenta como cambio si el nombre es distinto al actual
+      if (nombre !== yo.display_name) {
+        const faltan = diasRestantes(yo.name_changed_at);
+        if (faltan > 0) {
+          return res.status(429).json({
+            error: `Podrás cambiar tu nombre en ${faltan} día${faltan === 1 ? "" : "s"}.`
+          });
+        }
+        agregar("display_name", nombre);
+        campos.push("name_changed_at = NOW()");
+      }
+    }
+
+    if (username !== undefined) {
+      const nuevo = typeof username === "string" ? username.trim().toLowerCase().replace(/^@/, "") : "";
+      if (!/^[a-z0-9_.]{3,24}$/.test(nuevo)) {
+        return res.status(400).json({
+          error: "El usuario debe tener de 3 a 24 caracteres: letras, números, _ o ."
+        });
+      }
+      if (nuevo !== yo.username) {
+        const faltan = diasRestantes(yo.username_changed_at);
+        if (faltan > 0) {
+          return res.status(429).json({
+            error: `Podrás cambiar tu usuario en ${faltan} día${faltan === 1 ? "" : "s"}.`
+          });
+        }
+        const ocupado = await db.query(
+          "SELECT 1 FROM users WHERE username = $1 AND id <> $2",
+          [nuevo, req.user.id]
+        );
+        if (ocupado.rowCount) {
+          return res.status(409).json({ error: "Ese usuario ya está ocupado." });
+        }
+        agregar("username", nuevo);
+        campos.push("username_changed_at = NOW()");
+      }
     }
 
     if (bio !== undefined) {
@@ -100,7 +156,8 @@ router.patch("/", requireAuth, async (req, res) => {
     }
 
     if (!campos.length) {
-      return res.status(400).json({ error: "No hay cambios para guardar." });
+      // Nada distinto que guardar (por ejemplo, mismo nombre y mismo usuario)
+      return res.json({ saved: true, unchanged: true });
     }
 
     // Optimizar los GIF nuevos antes de guardarlos
@@ -116,6 +173,9 @@ router.patch("/", requireAuth, async (req, res) => {
 
     res.json({ saved: true });
   } catch (error) {
+    if (error && error.code === "23505") {
+      return res.status(409).json({ error: "Ese usuario ya está ocupado." });
+    }
     console.error(error);
     res.status(500).json({ error: "No se pudo guardar el perfil." });
   }
