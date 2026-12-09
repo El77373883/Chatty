@@ -105,7 +105,9 @@ struct PerfilUsuario: View {
                 .controlSize(.large)
 
                 NavigationLink {
-                    ChatView(usuarioId: d.id, nombre: d.display_name)
+                    ChatView(usuarioId: d.id, nombre: d.display_name,
+                             username: d.username, avatar: d.avatar_url,
+                             verificado: d.is_verified == true, admin: d.is_admin == true)
                 } label: {
                     Label("Mensaje", systemImage: "bubble.left.fill")
                         .bold()
