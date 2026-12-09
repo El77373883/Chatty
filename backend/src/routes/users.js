@@ -67,6 +67,8 @@ router.get("/:username", requireAuth, async (req, res) => {
         u.bio,
         u.is_private,
         u.created_at,
+        (CASE WHEN u.id = $2 THEN u.name_changed_at END) AS name_changed_at,
+        (CASE WHEN u.id = $2 THEN u.username_changed_at END) AS username_changed_at,
         u.is_verified,
         (CASE WHEN u.plaque_enabled THEN u.active_plaque END) AS plaque,
         u.is_admin,
