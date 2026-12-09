@@ -92,6 +92,14 @@ struct TiendaPlacas: View {
 
             HStack {
                 Text(p.name).font(.subheadline.bold())
+                if placaAnimada(p.id) {
+                    Text("ANIMADA")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.orange, in: Capsule())
+                }
                 Spacer()
                 if puesta {
                     Label("Equipada", systemImage: "checkmark.circle.fill")
