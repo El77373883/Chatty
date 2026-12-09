@@ -77,11 +77,19 @@ struct PerfilUsuario: View {
     }
 
     @ViewBuilder private func contenido(_ d: DatosPerfil) -> some View {
-        HStack(spacing: 6) {
-            Text(d.display_name).font(.title.bold())
-            if d.is_verified == true { InsigniaVerificado(tamano: 22) }
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Text(d.display_name).font(.title.bold())
+                if d.is_verified == true { InsigniaVerificado(tamano: 22) }
+            }
+            if d.is_admin == true { EtiquetaAdmin() }
         }
-        if d.is_admin == true { EtiquetaAdmin() }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background {
+            if let p = d.plaque { FondoPlaca(id: p) }
+        }
+        .padding(.horizontal)
         Text("@\(d.username)").foregroundStyle(.secondary)
         Text("**\(d.followers_count)** seguidores · **\(d.following_count)** seguidos · **\(d.posts_count)** publicaciones")
             .font(.subheadline)
