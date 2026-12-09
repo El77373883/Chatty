@@ -15,7 +15,10 @@ struct ChatView: View {
     @EnvironmentObject var store: ChattyStore
     let usuarioId: String
     let nombre: String
+    var username: String = ""
+    var avatar: String? = nil
     var verificado: Bool = false
+    var admin: Bool = false
 
     @State private var conversacion: String?
     @State private var mensajes: [MensajeChat] = []
@@ -75,8 +78,29 @@ struct ChatView: View {
             .padding(.vertical, 8)
             .background(.bar)
         }
-        .navigationTitle(nombre)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                NavigationLink {
+                    PerfilUsuario(usuario: username)
+                } label: {
+                    HStack(spacing: 8) {
+                        AvatarAnimado(url: avatar.flatMap {
+                            URL(string: $0, relativeTo: AppConfig.apiBaseURL)?.absoluteURL
+                        }, maxPixel: 100)
+                        .frame(width: 34, height: 34)
+                        .background(Color.gray.opacity(0.2))
+                        .clipShape(Circle())
+
+                        Text(nombre).font(.headline).lineLimit(1)
+                        if verificado { InsigniaVerificado(tamano: 15) }
+                        if admin { EtiquetaAdmin() }
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(username.isEmpty)
+            }
+        }
         .task { await abrir() }
         .task(id: conversacion) {
             // Revisa mensajes nuevos cada 3 segundos mientras la pantalla está abierta
