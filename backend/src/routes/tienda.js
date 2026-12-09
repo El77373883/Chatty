@@ -6,6 +6,17 @@ const router = express.Router();
 
 // Placas de nombre disponibles (el dibujo de cada una vive en la app)
 const CATALOGO = [
+  // Animadas (gratis por ahora para probar; después se les pone precio)
+  { id: "llamas", name: "Llamas", price: 0 },
+  { id: "llamas_azules", name: "Llamas azules", price: 0 },
+  { id: "rayos", name: "Rayos", price: 0 },
+  { id: "nieve", name: "Nevada", price: 0 },
+  { id: "matrix_lluvia", name: "Lluvia Matrix", price: 0 },
+  { id: "aurora_boreal", name: "Aurora boreal", price: 0 },
+  { id: "estrellas", name: "Estrellas", price: 0 },
+  { id: "ondas", name: "Ondas", price: 0 },
+  { id: "petalos", name: "Pétalos", price: 0 },
+  // Estáticas
   { id: "aurora", name: "Aurora", price: 0 },
   { id: "atardecer", name: "Atardecer", price: 300 },
   { id: "oceano", name: "Océano", price: 300 },
