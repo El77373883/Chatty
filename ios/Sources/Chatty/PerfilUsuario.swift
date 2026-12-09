@@ -11,6 +11,10 @@ private struct DatosPerfil: Decodable {
     let is_verified: Bool?
     let is_admin: Bool?
     let plaque: String?
+    let online: Bool?
+    let presence_status: String?
+    let status_text: String?
+    let last_seen_at: String?
     let lives_in: String?
     let hometown: String?
     let moved_from: String?
@@ -91,6 +95,12 @@ struct PerfilUsuario: View {
         }
         .padding(.horizontal)
         Text("@\(d.username)").foregroundStyle(.secondary)
+        let presencia = Presencia(online: d.online, estado: d.presence_status,
+                                  texto: d.status_text, ultimaVez: d.last_seen_at)
+        HStack(spacing: 6) {
+            Circle().fill(presencia.color).frame(width: 9, height: 9)
+            Text(presencia.etiqueta).font(.footnote).foregroundStyle(.secondary)
+        }
         Text("**\(d.followers_count)** seguidores · **\(d.following_count)** seguidos · **\(d.posts_count)** publicaciones")
             .font(.subheadline)
         if let bio = d.bio, !bio.isEmpty {
