@@ -90,6 +90,7 @@ router.get("/conversations", requireAuth, async (req, res) => {
                 other.display_name,
                 other.avatar_url,
                 other.is_verified,
+                other.is_admin,
                 (SELECT content FROM messages m
                  WHERE m.conversation_id = c.id
                    AND m.created_at > COALESCE(mine.deleted_at, '-infinity')
