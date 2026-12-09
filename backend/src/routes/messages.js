@@ -91,8 +91,12 @@ router.get("/conversations", requireAuth, async (req, res) => {
                 other.avatar_url,
                 other.is_verified,
                 other.is_admin,
+                other.last_seen_at,
+                COALESCE(other.presence_status, 'disponible') AS presence_status,
+                other.status_text,
+                (other.last_seen_at IS NOT NULL AND other.last_seen_at > NOW() - INTERVAL '75 seconds') AS online,
                 (CASE WHEN other.plaque_enabled THEN other.active_plaque END) AS plaque,
-                (SELECT content FROM messages m
+                (SELECT (CASE WHEN m.media_type = 'image' THEN '📷 Foto' WHEN m.media_type = 'video' THEN '🎬 Video' WHEN m.media_type = 'file' THEN '📎 ' || COALESCE(m.file_name, 'Archivo') ELSE m.content END) FROM messages m
                  WHERE m.conversation_id = c.id
                    AND m.created_at > COALESCE(mine.deleted_at, '-infinity')
                  ORDER BY m.created_at DESC LIMIT 1) AS last_message,
@@ -196,8 +200,16 @@ router.get("/conversations/:id", requireAuth, async (req, res) => {
 
     const desde = member.rows[0].deleted_at || "1970-01-01";
 
+    // Al abrir la conversación, lo que me escribieron queda como leído
+    await db.query(
+      `UPDATE conversation_members SET last_read_at = NOW()
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
     const result = await db.query(
       `SELECT m.id, m.content, m.created_at,
+              m.media_url, m.media_type, m.file_name,
               m.sender_id, u.username, u.display_name
        FROM messages m
        JOIN users u ON u.id = m.sender_id
@@ -208,7 +220,20 @@ router.get("/conversations/:id", requireAuth, async (req, res) => {
       [req.params.id, desde]
     );
 
-    res.json({ messages: result.rows });
+    const otro = await db.query(
+      `SELECT last_read_at,
+              (typing_at IS NOT NULL AND typing_at > NOW() - INTERVAL '6 seconds') AS typing
+       FROM conversation_members
+       WHERE conversation_id = $1 AND user_id <> $2
+       LIMIT 1`,
+      [req.params.id, req.user.id]
+    );
+
+    res.json({
+      messages: result.rows,
+      other_last_read_at: otro.rowCount ? otro.rows[0].last_read_at : null,
+      other_typing: otro.rowCount ? otro.rows[0].typing : false
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudieron cargar los mensajes." });
@@ -218,13 +243,24 @@ router.get("/conversations/:id", requireAuth, async (req, res) => {
 // Enviar mensaje
 router.post("/conversations/:id", requireAuth, async (req, res) => {
   try {
-    const content = req.body.content;
+    const body = req.body || {};
+    const content = typeof body.content === "string" ? body.content.trim() : "";
+    const mediaUrl = typeof body.media_url === "string" ? body.media_url : "";
+    const mediaType = typeof body.media_type === "string" ? body.media_type : null;
+    const fileName = typeof body.file_name === "string" ? body.file_name.slice(0, 120) : null;
 
-    if (
-      typeof content !== "string" ||
-      !content.trim() ||
-      content.length > 4000
-    ) {
+    if (content.length > 4000) {
+      return res.status(400).json({ error: "Mensaje demasiado largo." });
+    }
+    if (mediaUrl) {
+      if (
+        !/^\/uploads\/[\w-]+\.[A-Za-z0-9]{2,5}$/.test(mediaUrl) ||
+        !["image", "video", "file"].includes(mediaType)
+      ) {
+        return res.status(400).json({ error: "Archivo no válido." });
+      }
+    }
+    if (!content && !mediaUrl) {
       return res.status(400).json({ error: "Mensaje no válido." });
     }
 
@@ -239,10 +275,17 @@ router.post("/conversations/:id", requireAuth, async (req, res) => {
     }
 
     const result = await db.query(
-      `INSERT INTO messages (conversation_id, sender_id, content)
-       VALUES ($1, $2, $3)
-       RETURNING id, conversation_id, sender_id, content, created_at`,
-      [req.params.id, req.user.id, content.trim()]
+      `INSERT INTO messages (conversation_id, sender_id, content, media_url, media_type, file_name)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, conversation_id, sender_id, content, media_url, media_type, file_name, created_at`,
+      [req.params.id, req.user.id, content, mediaUrl || null, mediaUrl ? mediaType : null, mediaUrl ? fileName : null]
+    );
+
+    // Ya no estoy "escribiendo"
+    await db.query(
+      `UPDATE conversation_members SET typing_at = NULL
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [req.params.id, req.user.id]
     );
 
     // Un mensaje nuevo saca la conversación del archivo de la otra persona
@@ -256,6 +299,21 @@ router.post("/conversations/:id", requireAuth, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "No se pudo enviar el mensaje." });
+  }
+});
+
+// Aviso de "escribiendo…"
+router.post("/conversations/:id/typing", requireAuth, async (req, res) => {
+  try {
+    await db.query(
+      `UPDATE conversation_members SET typing_at = NOW()
+       WHERE conversation_id = $1::uuid AND user_id = $2::uuid`,
+      [req.params.id, req.user.id]
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "No se pudo avisar." });
   }
 });
 
