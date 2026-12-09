@@ -21,6 +21,12 @@ const tiposPermitidos = new Set([
   "video/quicktime"
 ]);
 
+// Documentos permitidos por extensión (nada de html, svg ni scripts)
+const extensionesDocumento = new Set([
+  ".pdf", ".txt", ".csv", ".zip", ".doc", ".docx",
+  ".xls", ".xlsx", ".ppt", ".pptx", ".mp3", ".m4a"
+]);
+
 const storage = multer.diskStorage({
   destination: (req, file, callback) => callback(null, uploadDir),
 
@@ -37,7 +43,9 @@ const upload = multer({
     files: 1
   },
   fileFilter: (req, file, callback) => {
-    if (!tiposPermitidos.has(file.mimetype)) {
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    if (!tiposPermitidos.has(file.mimetype) && !extensionesDocumento.has(extension)) {
       return callback(new Error("Tipo de archivo no permitido."));
     }
 
