@@ -499,6 +499,13 @@ private struct AjustesPerfil: View {
                         .buttonStyle(.borderless)
                     }
                 }
+                Section {
+                    EstadoPresenciaEditor()
+                } header: {
+                    Text("Mi estado")
+                } footer: {
+                    Text("Así te ven los demás cuando estás conectado. Si cierras la app, aparece tu última conexión.")
+                }
                 Section("Personalización") {
                     NavigationLink {
                         TiendaPlacas().environmentObject(store)
