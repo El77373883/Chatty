@@ -42,6 +42,7 @@ private struct Conversacion: Decodable, Identifiable {
     let last_message: String?
     let last_message_at: String?
     let is_verified: Bool?
+    let is_admin: Bool?
 }
 
 private struct RespuestaConversaciones: Decodable { let conversations: [Conversacion] }
@@ -149,7 +150,9 @@ struct BandejaMensajes: View {
             }
             .navigationDestination(isPresented: $irAlChat) {
                 if let c = abierto {
-                    ChatView(usuarioId: c.user_id, nombre: c.display_name)
+                    ChatView(usuarioId: c.user_id, nombre: c.display_name,
+                             username: c.username, avatar: c.avatar_url,
+                             verificado: c.is_verified == true, admin: c.is_admin == true)
                 }
             }
             .task(id: lista) { await cargar() }
@@ -222,6 +225,7 @@ struct BandejaMensajes: View {
                     HStack(spacing: 5) {
                         Text(c.display_name).bold().lineLimit(1)
                         if c.is_verified == true { InsigniaVerificado(tamano: 14) }
+                        if c.is_admin == true { EtiquetaAdmin() }
                         Spacer()
                         Text(hora(c.last_message_at))
                             .font(.caption)
