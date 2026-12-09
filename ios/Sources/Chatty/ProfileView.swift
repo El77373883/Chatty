@@ -41,6 +41,8 @@ private struct DatosActuales: Decodable {
         let relationship: String?
         let studies: String?
         let works_at: String?
+        let name_changed_at: String?
+        let username_changed_at: String?
     }
     let user: Datos
 }
@@ -49,6 +51,9 @@ private struct EditarPerfil: View {
     @EnvironmentObject var store: ChattyStore
     @Environment(\.dismiss) private var cerrar
     @State private var nombre = ""
+    @State private var usuarioNuevo = ""
+    @State private var cambioNombre: String?
+    @State private var cambioUsuario: String?
     @State private var bio = ""
     @State private var viveEn = ""
     @State private var deDonde = ""
@@ -93,8 +98,23 @@ private struct EditarPerfil: View {
                     }
                 }
 
-                Section("Datos") {
+                Section {
                     TextField("Nombre", text: $nombre)
+                        .disabled(diasFaltan(cambioNombre) > 0)
+                    HStack {
+                        Text("@").foregroundStyle(.secondary)
+                        TextField("usuario", text: $usuarioNuevo)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(diasFaltan(cambioUsuario) > 0)
+                    }
+                } header: {
+                    Text("Nombre y usuario")
+                } footer: {
+                    Text(textoEspera)
+                }
+
+                Section("Biografía") {
                     TextField("Biografía (máx. 160)", text: $bio, axis: .vertical)
                 }
 
@@ -194,6 +214,30 @@ private struct EditarPerfil: View {
                 }
             }
         }
+    }
+
+    // MARK: - Límite de 30 días
+
+    private func diasFaltan(_ iso: String?) -> Int {
+        guard let iso else { return 0 }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let g = ISO8601DateFormatter()
+        guard let fecha = f.date(from: iso) ?? g.date(from: iso) else { return 0 }
+        let restante = 30 * 86_400 - Date().timeIntervalSince(fecha)
+        return restante > 0 ? Int(ceil(restante / 86_400)) : 0
+    }
+
+    private var textoEspera: String {
+        let n = diasFaltan(cambioNombre)
+        let u = diasFaltan(cambioUsuario)
+        var partes: [String] = []
+        if n > 0 { partes.append("Podrás cambiar tu nombre en \(n) día\(n == 1 ? "" : "s").") }
+        if u > 0 { partes.append("Podrás cambiar tu usuario en \(u) día\(u == 1 ? "" : "s").") }
+        if partes.isEmpty {
+            return "Solo puedes cambiar tu nombre y tu usuario una vez cada 30 días. Piénsalo bien antes de guardar."
+        }
+        return partes.joined(separator: " ")
     }
 
     // MARK: - Vistas previas
@@ -316,11 +360,14 @@ private struct EditarPerfil: View {
 
     private func cargar() async {
         nombre = store.usuario?.nombre ?? ""
+        usuarioNuevo = store.usuario?.usuario ?? ""
         do {
             let ruta = "api/users/\(store.usuario?.usuario ?? "")"
             let (d, _) = try await URLSession.shared.data(for: peticion(ruta))
             let datos = try JSONDecoder().decode(DatosActuales.self, from: d)
             bio = datos.user.bio ?? ""
+            cambioNombre = datos.user.name_changed_at
+            cambioUsuario = datos.user.username_changed_at
             portadaActual = datos.user.cover_url
             viveEn = datos.user.lives_in ?? ""
             deDonde = datos.user.hometown ?? ""
@@ -350,6 +397,10 @@ private struct EditarPerfil: View {
                 "relationship": relacion, "studies": estudia, "works_at": trabaja
             ]
             var nuevaFoto: String?
+            let usuarioLimpio = usuarioNuevo.trimmingCharacters(in: .whitespaces)
+                .lowercased().replacingOccurrences(of: "@", with: "")
+            let cambiaUsuario = usuarioLimpio != (store.usuario?.usuario ?? "")
+            if cambiaUsuario { cambios["username"] = usuarioLimpio }
 
             if let gif, gif.count > 8_000_000 {
                 aviso = "El GIF pesa más de 8 MB. Elige otro."
@@ -406,6 +457,7 @@ private struct EditarPerfil: View {
             }
 
             store.usuario?.nombre = nombre
+            if cambiaUsuario { store.usuario?.usuario = usuarioLimpio }
             if let nuevaFoto { store.usuario?.fotoPerfil = nuevaFoto }
             terminado = true
             paso = "¡Listo!"
