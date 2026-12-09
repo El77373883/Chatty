@@ -91,6 +91,7 @@ router.get("/conversations", requireAuth, async (req, res) => {
                 other.avatar_url,
                 other.is_verified,
                 other.is_admin,
+                (CASE WHEN other.plaque_enabled THEN other.active_plaque END) AS plaque,
                 (SELECT content FROM messages m
                  WHERE m.conversation_id = c.id
                    AND m.created_at > COALESCE(mine.deleted_at, '-infinity')
